@@ -1,0 +1,2958 @@
+<!DOCTYPE html>
+<html lang="uk" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CargoFlow" />
+  <title>CargoFlow — Облік автопарку</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234f46e5'/%3E%3Cpath d='M10 22h28v18H10zM38 28h10l6 6v6H38z' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Ccircle cx='20' cy='44' r='4.5' fill='%23fff'/%3E%3Ccircle cx='46' cy='44' r='4.5' fill='%23fff'/%3E%3C/svg%3E" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff', 100: '#e0e7ff', 200: '#c7d2fe', 400: '#818cf8',
+              500: '#6366f1', 600: '#4f46e5', 700: '#4338ca', 900: '#312e81'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+    .nav-item.active {
+      background: linear-gradient(135deg, rgba(99,102,241,0.18), rgba(79,70,229,0.08));
+      color: #6366f1;
+      font-weight: 600;
+    }
+    .dark .nav-item.active {
+      background: linear-gradient(135deg, rgba(99,102,241,0.28), rgba(79,70,229,0.12));
+      color: #a5b4fc;
+    }
+    .glass-card {
+      backdrop-filter: blur(12px);
+    }
+    .pdf-page-break {
+      page-break-before: always;
+      break-before: page;
+    }
+    .pdf-avoid-break {
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; }
+      body.print-waybill * { visibility: hidden !important; }
+      body.print-waybill #waybillPrintArea,
+      body.print-waybill #waybillPrintArea * { visibility: visible !important; }
+      body.print-waybill #waybillPrintArea {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 20px !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      body.print-report aside,
+      body.print-report header,
+      body.print-report #vehicleSwitcherBar,
+      body.print-report .no-print {
+        display: none !important;
+      }
+      body.print-report #mainContent {
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+      body.print-report #pdfReportArea {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased min-h-screen">
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- Loading Splash -->
+  <div id="splashScreen" class="fixed inset-0 z-[90] flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 transition-opacity duration-300">
+    <div class="w-14 h-14 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-500/30 mb-4 animate-pulse">
+      <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8 17a2 2 0 100 4 2 2 0 000-4zm10 0a2 2 0 100 4 2 2 0 000-4zM1 5h13v11H1V5zm13 4h5l4 4v3h-9V9z"/>
+      </svg>
+    </div>
+    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Підключення до CargoFlow Cloud...</p>
+  </div>
+
+  <!-- AUTH SCREEN (Login + Password ONLY) -->
+  <div id="authScreen" class="hidden min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-100 via-indigo-50/40 to-slate-100 dark:from-slate-950 dark:via-indigo-950/20 dark:to-slate-950">
+    <button onclick="window.toggleTheme()" title="Змінити тему" class="fixed top-4 right-4 p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+      <svg class="w-5 h-5 dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+      <svg class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+    </button>
+
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl shadow-slate-900/10 dark:shadow-black/40 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8">
+      <div class="flex flex-col items-center text-center mb-6">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/30 mb-3">
+          <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 17a2 2 0 100 4 2 2 0 000-4zm10 0a2 2 0 100 4 2 2 0 000-4zM1 5h13v11H1V5zm13 4h5l4 4v3h-9V9z"/>
+          </svg>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight">CargoFlow</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Хмарний облік вантажного автопарку</p>
+      </div>
+
+      <!-- Auth Mode Tabs -->
+      <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 mb-6">
+        <button type="button" id="tabLoginBtn" onclick="window.setAuthMode('login')" class="py-2 rounded-lg text-sm font-semibold transition bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">
+          Вхід
+        </button>
+        <button type="button" id="tabRegisterBtn" onclick="window.setAuthMode('register')" class="py-2 rounded-lg text-sm font-semibold transition text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+          Реєстрація
+        </button>
+      </div>
+
+      <div id="authError" class="hidden mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs sm:text-sm leading-relaxed"></div>
+
+      <form id="authForm" onsubmit="window.handleAuthSubmit(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Логін</label>
+          <input id="authLogin" type="text" required autocomplete="username" placeholder="Наприклад: andriy_trans"
+            class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none text-sm transition" />
+          <p class="text-[11px] text-slate-400 mt-1">Латинські літери, цифри, символи _ або - (без пробілів)</p>
+        </div>
+
+        <div id="companyNameWrap" class="hidden">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Назва автопарку / ФОП (необов'язково)</label>
+          <input id="authCompany" type="text" placeholder="Наприклад: ФОП Вінярський Транс"
+            class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none text-sm transition" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Пароль</label>
+          <div class="relative">
+            <input id="authPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="Мінімум 6 символів"
+              class="w-full px-4 py-3 pr-11 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none text-sm transition" />
+            <button type="button" onclick="window.togglePassVisibility('authPassword')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="confirmPasswordWrap" class="hidden">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Підтвердіть пароль</label>
+          <input id="authPasswordConfirm" type="password" minlength="6" autocomplete="new-password" placeholder="Повторіть пароль"
+            class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none text-sm transition" />
+        </div>
+
+        <button type="submit" id="authSubmitBtn" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2">
+          <span id="authSubmitText">Увійти в акаунт</span>
+        </button>
+      </form>
+
+      <div class="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 text-center">
+        <p class="text-xs text-slate-400 dark:text-slate-500">
+          Єдиний акаунт для ПК і телефону. Усі дані автоматично синхронізуються в реальному часі.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APPLICATION SHELL -->
+  <div id="appShell" class="hidden min-h-screen flex">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" onclick="window.closeSidebar()" class="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm hidden lg:hidden"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+      <!-- Brand -->
+      <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-md shadow-indigo-500/25 shrink-0">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 17a2 2 0 100 4 2 2 0 000-4zm10 0a2 2 0 100 4 2 2 0 000-4zM1 5h13v11H1V5zm13 4h5l4 4v3h-9V9z"/>
+            </svg>
+          </div>
+          <div class="truncate">
+            <div class="font-extrabold text-base leading-tight tracking-tight">CargoFlow</div>
+            <div id="sidebarCompanyName" class="text-[11px] text-slate-400 truncate">Облік автопарку</div>
+          </div>
+        </div>
+        <button onclick="window.closeSidebar()" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Navigation -->
+      <nav class="flex-1 overflow-y-auto p-3 space-y-1">
+        <button onclick="window.switchTab('dashboard')" data-tab="dashboard" class="nav-item active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v2a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10-3a1 1 0 011-1h4a1 1 0 011 1v7a1 1 0 01-1 1h-4a1 1 0 01-1-1v-7z"/></svg>
+          <span>Дашборд</span>
+          <span id="navAlertBadge" class="hidden ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white">0</span>
+        </button>
+
+        <button onclick="window.switchTab('vehicles')" data-tab="vehicles" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 17a2 2 0 100 4 2 2 0 000-4zm10 0a2 2 0 100 4 2 2 0 000-4zM1 5h13v11H1V5zm13 4h5l4 4v3h-9V9z"/></svg>
+          <span>Автопарк</span>
+          <span id="navVehiclesCount" class="ml-auto text-xs text-slate-400">0</span>
+        </button>
+
+        <button onclick="window.switchTab('trips')" data-tab="trips" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l5.447 2.724A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+          <span>Рейси та листи</span>
+          <span id="navTripsCount" class="ml-auto text-xs text-slate-400">0</span>
+        </button>
+
+        <button onclick="window.switchTab('fuel')" data-tab="fuel" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h12M5 21V5a2 2 0 012-2h6a2 2 0 012 2v16m0-11h2a2 2 0 012 2v5a2 2 0 002 2v0a2 2 0 002-2V9.5L18.5 7M8 7h4v4H8V7z"/></svg>
+          <span>Пальне</span>
+        </button>
+
+        <button onclick="window.switchTab('maintenance')" data-tab="maintenance" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>
+          <span>ТО і ремонти</span>
+        </button>
+
+        <button onclick="window.switchTab('inventory')" data-tab="inventory" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+          <span>Склад запчастин</span>
+        </button>
+
+        <button onclick="window.switchTab('drivers')" data-tab="drivers" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span>Водії та зарплати</span>
+        </button>
+
+        <button onclick="window.switchTab('reports')" data-tab="reports" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span>Звіти та PDF</span>
+          <span class="ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300">PDF</span>
+        </button>
+
+        <div class="pt-3 mt-3 border-t border-slate-200/70 dark:border-slate-800">
+          <button onclick="window.switchTab('settings')" data-tab="settings" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span>Експорт та налаштування</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- User Account Footer -->
+      <div class="p-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+        <div class="flex items-center gap-3 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+          <div id="userAvatar" class="w-8 h-8 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center uppercase shrink-0">U</div>
+          <div class="min-w-0 flex-1">
+            <div id="sidebarUsername" class="text-sm font-semibold truncate">Користувач</div>
+            <div id="syncStatusSmall" class="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Синхронізовано
+            </div>
+          </div>
+          <button onclick="window.handleLogout()" title="Вийти з акаунта" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Top Header -->
+      <header class="sticky top-0 z-30 h-16 bg-white/85 dark:bg-slate-900/85 glass-card border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="window.openSidebar()" class="lg:hidden p-2 -ml-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <h1 id="pageTitle" class="text-lg sm:text-xl font-bold truncate">Дашборд</h1>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Cloud Sync Pill -->
+          <button id="syncBadge" onclick="window.showSyncDetails()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 transition">
+            <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span id="syncLabel" class="hidden sm:inline">Синхронізовано</span>
+          </button>
+
+          <!-- Theme toggle -->
+          <button onclick="window.toggleTheme()" title="Світла / Темна тема" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <svg class="w-4 h-4 dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+            <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          </button>
+
+          <!-- Quick Add Trip -->
+          <button onclick="window.openModal('trip')" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-600/25 flex items-center gap-1.5 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            <span class="hidden sm:inline">Новий рейс</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Global Vehicle Switcher Bar (Separate Accounting Per Truck) -->
+      <div id="vehicleSwitcherBar" class="hidden border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/60 px-4 sm:px-6 py-2.5">
+        <div class="max-w-[1440px] mx-auto flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 shrink-0 mr-1">Облік авто:</span>
+          <div id="vehicleSwitcherPills" class="flex items-center gap-1.5 shrink-0"></div>
+        </div>
+      </div>
+
+      <!-- Dynamic Content Container -->
+      <main id="mainContent" class="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto pb-20 lg:pb-8"></main>
+    </div>
+  </div>
+
+  <!-- MODAL OVERLAY -->
+  <div id="modalRoot" class="fixed inset-0 z-[70] hidden items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-sm overflow-y-auto">
+    <div id="modalDialog" class="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 my-auto max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <h3 id="modalTitle" class="text-base sm:text-lg font-bold"></h3>
+        <button onclick="window.closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="modalBody" class="p-5 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- FIREBASE + APPLICATION LOGIC -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    // === ТВОЯ КОНФІГУРАЦІЯ FIREBASE (cargoflow-e1798) ===
+    const firebaseConfig = {
+      apiKey: "AIzaSyCX139GOeovpsM7V_4-CQDCcB4y06oy_3A",
+      authDomain: "cargoflow-e1798.firebaseapp.com",
+      projectId: "cargoflow-e1798",
+      storageBucket: "cargoflow-e1798.firebasestorage.app",
+      messagingSenderId: "723457178978",
+      appId: "1:723457178978:web:6b18107938a860d9ab803b"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // === STATE ===
+    const EMPTY_STATE = () => ({
+      settings: { companyName: "" },
+      vehicles: [],
+      trips: [],
+      fuel: [],
+      maintenance: [],
+      inventory: [],
+      drivers: [],
+      salaryPayments: [],
+      updatedAt: 0
+    });
+
+    let state = EMPTY_STATE();
+    let currentUser = null;
+    let currentTab = "dashboard";
+    let authMode = "login";
+    let dashboardPeriod = "all";
+    let activeVehicleId = ""; // "" = усі авто, або конкретний id машини
+    let tripSearch = "";
+    let tripVehicleFilter = "";
+    let reportScope = "all_separate"; // "all_separate" | specific vehicleId
+    let reportPeriod = "all"; // "all" | "this_month" | "last_month" | "this_year" | "custom"
+    let reportDateFrom = "";
+    let reportDateTo = "";
+    let reportIncTrips = true;
+    let reportIncFuel = true;
+    let reportIncMaint = true;
+    let unsubscribeSnapshot = null;
+    let lastSyncError = "";
+    let charts = { vehicles: null, expenses: null };
+
+    // === HELPERS ===
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const todayStr = () => new Date().toISOString().slice(0, 10);
+    const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+    const fmtMoney = (v) => Math.round(num(v)).toLocaleString("uk-UA") + " грн";
+    const fmtNum = (v, dec = 0) => num(v).toLocaleString("uk-UA", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+
+    function loginToEmail(rawLogin) {
+      const clean = String(rawLogin || "").trim().toLowerCase();
+      if (!/^[a-z0-9._-]{3,32}$/.test(clean)) return null;
+      return `${clean}@cargoflow.local`;
+    }
+
+    function emailToLogin(email) {
+      return String(email || "").replace(/@cargoflow\.local$/i, "");
+    }
+
+    function daysUntil(dateStr) {
+      if (!dateStr) return null;
+      const t = new Date(dateStr + "T00:00:00");
+      if (isNaN(t)) return null;
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      return Math.ceil((t - now) / 86400000);
+    }
+
+    function showToast(message, type = "success") {
+      const wrap = document.getElementById("toastContainer");
+      const colors = {
+        success: "bg-emerald-600 text-white",
+        error: "bg-rose-600 text-white",
+        info: "bg-slate-800 dark:bg-slate-700 text-white"
+      };
+      const el = document.createElement("div");
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${esc(message)}</span>`;
+      wrap.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(-8px)";
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function setSyncUI(status, detail = "") {
+      lastSyncError = detail;
+      const badge = document.getElementById("syncBadge");
+      const dot = document.getElementById("syncDot");
+      const label = document.getElementById("syncLabel");
+      const small = document.getElementById("syncStatusSmall");
+      if (!badge) return;
+
+      if (status === "synced") {
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 transition";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        label.textContent = "Синхронізовано";
+        small.className = "text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1";
+        small.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Синхронізовано`;
+      } else if (status === "saving") {
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 transition";
+        dot.className = "w-2 h-2 rounded-full bg-amber-500 animate-pulse";
+        label.textContent = "Збереження...";
+        small.className = "text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1";
+        small.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span> Збереження...`;
+      } else {
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 transition";
+        dot.className = "w-2 h-2 rounded-full bg-rose-500";
+        label.textContent = "Помилка хмари";
+        small.className = "text-[11px] text-rose-600 dark:text-rose-400 flex items-center gap-1";
+        small.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Помилка хмари`;
+      }
+    }
+
+    window.showSyncDetails = () => {
+      if (!lastSyncError) {
+        showToast("Хмарна синхронізація працює стабільно (Firestore).", "success");
+      } else {
+        showToast("Помилка синхронізації: " + lastSyncError, "error");
+      }
+    };
+
+    // === THEME ===
+    function initTheme() {
+      const saved = localStorage.getItem("cargoflow_theme");
+      if (saved === "light") document.documentElement.classList.remove("dark");
+      else document.documentElement.classList.add("dark");
+    }
+    window.toggleTheme = () => {
+      const isDark = document.documentElement.classList.toggle("dark");
+      localStorage.setItem("cargoflow_theme", isDark ? "dark" : "light");
+      if (currentUser && currentTab === "dashboard") renderDashboardCharts();
+    };
+    initTheme();
+
+    // === PERSISTENCE (FIRESTORE) ===
+    function normalizeState(raw) {
+      const base = EMPTY_STATE();
+      if (!raw || typeof raw !== "object") return base;
+      return {
+        settings: { companyName: raw.settings?.companyName || "" },
+        vehicles: Array.isArray(raw.vehicles) ? raw.vehicles : [],
+        trips: Array.isArray(raw.trips) ? raw.trips : [],
+        fuel: Array.isArray(raw.fuel) ? raw.fuel : [],
+        maintenance: Array.isArray(raw.maintenance) ? raw.maintenance : [],
+        inventory: Array.isArray(raw.inventory) ? raw.inventory : [],
+        drivers: Array.isArray(raw.drivers) ? raw.drivers : [],
+        salaryPayments: Array.isArray(raw.salaryPayments) ? raw.salaryPayments : [],
+        updatedAt: num(raw.updatedAt)
+      };
+    }
+
+    async function saveState() {
+      if (!currentUser) return;
+      state.updatedAt = Date.now();
+      try {
+        localStorage.setItem(`cargoflow_cache_${currentUser.uid}`, JSON.stringify(state));
+      } catch (_) {}
+      setSyncUI("saving");
+      try {
+        const ref = doc(db, "users", currentUser.uid, "appData", "state");
+        await setDoc(ref, state);
+        setSyncUI("synced");
+      } catch (err) {
+        console.error("Firestore save error:", err);
+        const msg = err.code === "permission-denied"
+          ? "Доступ заборонено правилами Firestore (перевір Rules у Firebase Console)"
+          : (err.message || err.code || "Невідома помилка");
+        setSyncUI("error", msg);
+        showToast(msg, "error");
+      }
+    }
+
+    function startCloudSync(user) {
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+      // Instant local cache render while cloud connects
+      try {
+        const cached = localStorage.getItem(`cargoflow_cache_${user.uid}`);
+        if (cached) state = normalizeState(JSON.parse(cached));
+        else state = EMPTY_STATE();
+      } catch (_) {
+        state = EMPTY_STATE();
+      }
+
+      const ref = doc(db, "users", user.uid, "appData", "state");
+      setSyncUI("saving");
+      unsubscribeSnapshot = onSnapshot(
+        ref,
+        (snap) => {
+          if (snap.exists()) {
+            state = normalizeState(snap.data());
+            try { localStorage.setItem(`cargoflow_cache_${user.uid}`, JSON.stringify(state)); } catch (_) {}
+          } else {
+            // New account: create clean empty document in cloud
+            const pendingCompany = sessionStorage.getItem("cf_pending_company") || "";
+            sessionStorage.removeItem("cf_pending_company");
+            state = EMPTY_STATE();
+            if (pendingCompany) state.settings.companyName = pendingCompany;
+            setDoc(ref, state).catch((e) => console.error(e));
+          }
+          setSyncUI("synced");
+          renderAll();
+        },
+        (err) => {
+          console.error("Snapshot error:", err);
+          const msg = err.code === "permission-denied"
+            ? "Перевір Rules у Firestore Database (Publish правил доступу)"
+            : (err.message || err.code);
+          setSyncUI("error", msg);
+          renderAll();
+        }
+      );
+    }
+
+    // === AUTH UI ===
+    window.setAuthMode = (mode) => {
+      authMode = mode;
+      const loginBtn = document.getElementById("tabLoginBtn");
+      const regBtn = document.getElementById("tabRegisterBtn");
+      const confirmWrap = document.getElementById("confirmPasswordWrap");
+      const companyWrap = document.getElementById("companyNameWrap");
+      const submitText = document.getElementById("authSubmitText");
+      const confirmInput = document.getElementById("authPasswordConfirm");
+      document.getElementById("authError").classList.add("hidden");
+
+      if (mode === "login") {
+        loginBtn.className = "py-2 rounded-lg text-sm font-semibold transition bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm";
+        regBtn.className = "py-2 rounded-lg text-sm font-semibold transition text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white";
+        confirmWrap.classList.add("hidden");
+        companyWrap.classList.add("hidden");
+        confirmInput.required = false;
+        submitText.textContent = "Увійти в акаунт";
+      } else {
+        regBtn.className = "py-2 rounded-lg text-sm font-semibold transition bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm";
+        loginBtn.className = "py-2 rounded-lg text-sm font-semibold transition text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white";
+        confirmWrap.classList.remove("hidden");
+        companyWrap.classList.remove("hidden");
+        confirmInput.required = true;
+        submitText.textContent = "Створити акаунт";
+      }
+    };
+
+    window.togglePassVisibility = (id) => {
+      const inp = document.getElementById(id);
+      inp.type = inp.type === "password" ? "text" : "password";
+    };
+
+    function showAuthError(msg) {
+      const box = document.getElementById("authError");
+      box.textContent = msg;
+      box.classList.remove("hidden");
+    }
+
+    function mapAuthError(err) {
+      const code = err?.code || "";
+      switch (code) {
+        case "auth/invalid-credential":
+        case "auth/wrong-password":
+        case "auth/user-not-found":
+          return "Невірний логін або пароль. Перевірте введені дані.";
+        case "auth/email-already-in-use":
+          return "Такий логін уже зайнятий. Оберіть інший або увійдіть.";
+        case "auth/weak-password":
+          return "Пароль занадто короткий — введіть щонайменше 6 символів.";
+        case "auth/unauthorized-domain":
+          return "Цей домен не дозволено в Firebase. Додайте його в Authentication → Settings → Authorized domains.";
+        case "auth/operation-not-allowed":
+          return "У Firebase Console не увімкнено метод входу Email/Password (Security → Authentication → Sign-in method).";
+        case "auth/network-request-failed":
+          return "Немає з'єднання з сервером. Перевірте інтернет.";
+        case "auth/api-key-not-valid":
+        case "auth/invalid-api-key":
+          return "Невірний apiKey у firebaseConfig (перевірте символ 0/O у конфізі на початку файлу).";
+        case "auth/too-many-requests":
+          return "Забагато невдалих спроб. Спробуйте трохи пізніше.";
+        default:
+          return `Помилка авторизації (${code || "unknown"}): ${err?.message || ""}`;
+      }
+    }
+
+    window.handleAuthSubmit = async (e) => {
+      e.preventDefault();
+      document.getElementById("authError").classList.add("hidden");
+      const rawLogin = document.getElementById("authLogin").value;
+      const password = document.getElementById("authPassword").value;
+      const email = loginToEmail(rawLogin);
+
+      if (!email) {
+        showAuthError("Логін має містити від 3 до 32 символів: лише латинські літери (a-z), цифри (0-9), крапку, _ або - без пробілів.");
+        return;
+      }
+
+      if (authMode === "register") {
+        const confirmPass = document.getElementById("authPasswordConfirm").value;
+        if (password !== confirmPass) {
+          showAuthError("Паролі не співпадають.");
+          return;
+        }
+        const company = document.getElementById("authCompany").value.trim();
+        if (company) sessionStorage.setItem("cf_pending_company", company);
+      }
+
+      const btn = document.getElementById("authSubmitBtn");
+      btn.disabled = true;
+      btn.classList.add("opacity-70");
+
+      try {
+        if (authMode === "login") {
+          await signInWithEmailAndPassword(auth, email, password);
+        } else {
+          await createUserWithEmailAndPassword(auth, email, password);
+          showToast("Акаунт створено! Дані синхронізуються в хмарі.", "success");
+        }
+      } catch (err) {
+        console.error(err);
+        showAuthError(mapAuthError(err));
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-70");
+      }
+    };
+
+    window.handleLogout = async () => {
+      if (!confirm("Вийти з акаунта на цьому пристрої?")) return;
+      if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+      await signOut(auth);
+      state = EMPTY_STATE();
+      showToast("Ви вийшли з акаунта", "info");
+    };
+
+    onAuthStateChanged(auth, (user) => {
+      const splash = document.getElementById("splashScreen");
+      const authScreen = document.getElementById("authScreen");
+      const appShell = document.getElementById("appShell");
+
+      if (user) {
+        currentUser = user;
+        const uname = emailToLogin(user.email);
+        document.getElementById("sidebarUsername").textContent = uname;
+        document.getElementById("userAvatar").textContent = uname.slice(0, 2).toUpperCase();
+        authScreen.classList.add("hidden");
+        appShell.classList.remove("hidden");
+        startCloudSync(user);
+      } else {
+        currentUser = null;
+        if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+        appShell.classList.add("hidden");
+        authScreen.classList.remove("hidden");
+      }
+
+      splash.classList.add("opacity-0", "pointer-events-none");
+      setTimeout(() => splash.classList.add("hidden"), 280);
+    });
+
+    // === NAVIGATION ===
+    const TAB_TITLES = {
+      dashboard: "Дашборд",
+      vehicles: "Автопарк",
+      trips: "Рейси та подорожні листи",
+      fuel: "Облік пального",
+      maintenance: "ТО і ремонти",
+      inventory: "Склад запчастин",
+      drivers: "Водії та зарплати",
+      reports: "Звіти по машинах (PDF)",
+      settings: "Експорт та налаштування"
+    };
+
+    window.openSidebar = () => {
+      document.getElementById("sidebar").classList.remove("-translate-x-full");
+      document.getElementById("sidebarBackdrop").classList.remove("hidden");
+    };
+    window.closeSidebar = () => {
+      document.getElementById("sidebar").classList.add("-translate-x-full");
+      document.getElementById("sidebarBackdrop").classList.add("hidden");
+    };
+
+    window.switchTab = (tab) => {
+      currentTab = tab;
+      document.getElementById("pageTitle").textContent = TAB_TITLES[tab] || "CargoFlow";
+      document.querySelectorAll(".nav-item").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tab);
+      });
+      window.closeSidebar();
+      renderCurrentTab();
+    };
+
+    // === CALCULATIONS & ALERTS ===
+    function filterByPeriodCustom(items, period, dateFrom = "", dateTo = "", dateField = "date") {
+      if (period === "all") return items;
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = now.getMonth();
+      return items.filter(it => {
+        if (!it[dateField]) return false;
+        if (period === "custom") {
+          if (dateFrom && it[dateField] < dateFrom) return false;
+          if (dateTo && it[dateField] > dateTo) return false;
+          return true;
+        }
+        const d = new Date(it[dateField] + "T00:00:00");
+        if (isNaN(d)) return false;
+        if (period === "this_month") return d.getFullYear() === y && d.getMonth() === m;
+        if (period === "last_month") {
+          const lm = new Date(y, m - 1, 1);
+          return d.getFullYear() === lm.getFullYear() && d.getMonth() === lm.getMonth();
+        }
+        if (period === "this_year") return d.getFullYear() === y;
+        return true;
+      });
+    }
+
+    function filterByPeriod(items, dateField = "date") {
+      return filterByPeriodCustom(items, dashboardPeriod, "", "", dateField);
+    }
+
+    function filterByActiveVehicle(items) {
+      if (!activeVehicleId) return items;
+      return items.filter(x => x.vehicleId === activeVehicleId);
+    }
+
+    window.selectActiveVehicle = (vid) => {
+      activeVehicleId = vid || "";
+      tripVehicleFilter = activeVehicleId;
+      renderVehicleSwitcher();
+      renderCurrentTab();
+    };
+
+    window.openVehicleAccounting = (vid) => {
+      activeVehicleId = vid || "";
+      tripVehicleFilter = activeVehicleId;
+      renderVehicleSwitcher();
+      window.switchTab("dashboard");
+    };
+
+    window.openVehiclePdfReport = (vid) => {
+      reportScope = vid || "all_separate";
+      window.switchTab("reports");
+    };
+
+    function renderVehicleSwitcher() {
+      const bar = document.getElementById("vehicleSwitcherBar");
+      const pills = document.getElementById("vehicleSwitcherPills");
+      if (!bar || !pills) return;
+
+      // Reset if selected vehicle was deleted
+      if (activeVehicleId && !state.vehicles.some(v => v.id === activeVehicleId)) {
+        activeVehicleId = "";
+        tripVehicleFilter = "";
+      }
+
+      if (state.vehicles.length === 0 || currentTab === "reports" || currentTab === "settings") {
+        bar.classList.add("hidden");
+        return;
+      }
+
+      bar.classList.remove("hidden");
+      pills.innerHTML = `
+        <button onclick="window.selectActiveVehicle('')" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition whitespace-nowrap ${!activeVehicleId ? "bg-indigo-600 text-white shadow-sm" : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400"}">
+          Усі авто (${state.vehicles.length})
+        </button>
+        ${state.vehicles.map((v, idx) => `
+          <button onclick="window.selectActiveVehicle('${v.id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition whitespace-nowrap flex items-center gap-1.5 ${activeVehicleId === v.id ? "bg-indigo-600 text-white shadow-sm" : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-indigo-400"}">
+            <span class="opacity-65">#${idx + 1}</span>
+            <span class="font-mono">${esc(v.plate)}</span>
+            <span class="hidden sm:inline opacity-80">· ${esc(v.brand)}</span>
+          </button>
+        `).join("")}
+        <button onclick="window.openVehiclePdfReport('${activeVehicleId || "all_separate"}')" class="ml-2 px-3 py-1.5 rounded-xl text-xs font-semibold transition whitespace-nowrap bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100">
+          📄 PDF-звіт
+        </button>
+      `;
+    }
+
+    function getVehicleStats(vehicleId, period = "all", dateFrom = "", dateTo = "") {
+      const trips = filterByPeriodCustom(state.trips.filter(t => t.vehicleId === vehicleId), period, dateFrom, dateTo);
+      const fuel = filterByPeriodCustom(state.fuel.filter(f => f.vehicleId === vehicleId), period, dateFrom, dateTo);
+      const maint = filterByPeriodCustom(state.maintenance.filter(m => m.vehicleId === vehicleId), period, dateFrom, dateTo);
+
+      const revenue = trips.reduce((s, t) => s + num(t.freight), 0);
+      const tripFuelExp = trips.reduce((s, t) => s + (t.fuelLogged ? 0 : num(t.fuelCost)), 0);
+      const fuelLogExp = fuel.reduce((s, f) => s + num(f.total), 0);
+      const fuelTotalExp = tripFuelExp + fuelLogExp;
+      const fuelLiters = fuel.reduce((s, f) => s + num(f.liters), 0);
+      const driverPayExp = trips.reduce((s, t) => s + num(t.driverPay), 0);
+      const otherExp = trips.reduce((s, t) => s + num(t.otherCost), 0);
+      const maintExp = maint.reduce((s, m) => s + num(m.cost), 0);
+      const totalExpenses = fuelTotalExp + driverPayExp + otherExp + maintExp;
+      const profit = revenue - totalExpenses;
+      const margin = revenue > 0 ? (profit / revenue) * 100 : 0;
+      const totalKm = trips.reduce((s, t) => s + num(t.distance), 0);
+      const costPerKm = totalKm > 0 ? totalExpenses / totalKm : 0;
+      const profitPerKm = totalKm > 0 ? profit / totalKm : 0;
+
+      return {
+        trips, fuel, maint,
+        revenue, fuelTotalExp, tripFuelExp, fuelLogExp, fuelLiters,
+        driverPayExp, otherExp, maintExp, totalExpenses,
+        profit, margin, totalKm, costPerKm, profitPerKm, tripsCount: trips.length
+      };
+    }
+
+    function getAlerts() {
+      const alerts = [];
+      state.vehicles.forEach(v => {
+        const interval = num(v.serviceInterval) || 15000;
+        const sinceLast = num(v.mileage) - num(v.lastServiceMileage);
+        const left = interval - sinceLast;
+        if (left <= 0) {
+          alerts.push({ level: "danger", title: `${v.plate} (${v.brand}): Прострочено ТО`, desc: `Перевищено на ${fmtNum(Math.abs(left))} км (пробіг ${fmtNum(v.mileage)} км)`, tab: "maintenance" });
+        } else if (left <= 1500) {
+          alerts.push({ level: "warn", title: `${v.plate} (${v.brand}): Наближається ТО`, desc: `Залишилось ${fmtNum(left)} км до планового ТО`, tab: "maintenance" });
+        }
+
+        const insDays = daysUntil(v.insuranceDate);
+        if (insDays !== null && insDays <= 30) {
+          alerts.push({
+            level: insDays <= 0 ? "danger" : "warn",
+            title: `${v.plate}: Страховка ${insDays <= 0 ? "прострочена" : "закінчується"}`,
+            desc: insDays <= 0 ? `Термін вийшов ${Math.abs(insDays)} дн. тому (${v.insuranceDate})` : `Залишилось ${insDays} дн. (до ${v.insuranceDate})`,
+            tab: "vehicles"
+          });
+        }
+
+        const otkDays = daysUntil(v.otkDate);
+        if (otkDays !== null && otkDays <= 30) {
+          alerts.push({
+            level: otkDays <= 0 ? "danger" : "warn",
+            title: `${v.plate}: ОТК ${otkDays <= 0 ? "прострочений" : "закінчується"}`,
+            desc: otkDays <= 0 ? `Термін вийшов ${Math.abs(otkDays)} дн. тому (${v.otkDate})` : `Залишилось ${otkDays} дн. (до ${v.otkDate})`,
+            tab: "vehicles"
+          });
+        }
+      });
+
+      state.drivers.forEach(d => {
+        const licDays = daysUntil(d.licenseDate);
+        if (licDays !== null && licDays <= 30) {
+          alerts.push({
+            level: licDays <= 0 ? "danger" : "warn",
+            title: `Водій ${d.name}: Посвідчення`,
+            desc: licDays <= 0 ? `Прострочено (${d.licenseDate})` : `Закінчується через ${licDays} дн. (${d.licenseDate})`,
+            tab: "drivers"
+          });
+        }
+      });
+
+      state.inventory.forEach(item => {
+        if (num(item.qty) <= num(item.minQty)) {
+          alerts.push({
+            level: num(item.qty) === 0 ? "danger" : "warn",
+            title: `Склад: ${item.name}`,
+            desc: `Залишок ${fmtNum(item.qty)} ${item.unit || "шт"} (мін. ${fmtNum(item.minQty)})`,
+            tab: "inventory"
+          });
+        }
+      });
+
+      return alerts;
+    }
+
+    function getVehicleLabel(id) {
+      const v = state.vehicles.find(x => x.id === id);
+      return v ? `${v.plate} — ${v.brand}` : "—";
+    }
+    function getDriverLabel(id) {
+      const d = state.drivers.find(x => x.id === id);
+      return d ? d.name : "—";
+    }
+
+    // === RENDER ALL ===
+    function renderAll() {
+      document.getElementById("sidebarCompanyName").textContent = state.settings.companyName || "Облік автопарку";
+      document.getElementById("navVehiclesCount").textContent = state.vehicles.length;
+      document.getElementById("navTripsCount").textContent = state.trips.length;
+      const alerts = getAlerts();
+      const alertBadge = document.getElementById("navAlertBadge");
+      if (alerts.length > 0) {
+        alertBadge.textContent = alerts.length;
+        alertBadge.classList.remove("hidden");
+      } else {
+        alertBadge.classList.add("hidden");
+      }
+      renderVehicleSwitcher();
+      renderCurrentTab();
+    }
+
+    function renderCurrentTab() {
+      renderVehicleSwitcher();
+      const el = document.getElementById("mainContent");
+      if (currentTab === "dashboard") renderDashboard(el);
+      else if (currentTab === "vehicles") renderVehicles(el);
+      else if (currentTab === "trips") renderTrips(el);
+      else if (currentTab === "fuel") renderFuel(el);
+      else if (currentTab === "maintenance") renderMaintenance(el);
+      else if (currentTab === "inventory") renderInventory(el);
+      else if (currentTab === "drivers") renderDrivers(el);
+      else if (currentTab === "reports") renderReports(el);
+      else if (currentTab === "settings") renderSettings(el);
+    }
+
+    // === 1. DASHBOARD ===
+    window.setDashboardPeriod = (p) => {
+      dashboardPeriod = p;
+      renderCurrentTab();
+    };
+
+    function renderDashboard(el) {
+      const trips = filterByActiveVehicle(filterByPeriod(state.trips));
+      const fuel = filterByActiveVehicle(filterByPeriod(state.fuel));
+      const maint = filterByActiveVehicle(filterByPeriod(state.maintenance));
+      const activeVeh = activeVehicleId ? state.vehicles.find(v => v.id === activeVehicleId) : null;
+
+      const revenue = trips.reduce((s, t) => s + num(t.freight), 0);
+      const fuelCostFromLog = fuel.reduce((s, f) => s + num(f.total), 0);
+      const fuelCostFromUnloggedTrips = trips.reduce((s, t) => s + (t.fuelLogged ? 0 : num(t.fuelCost)), 0);
+      const totalFuelCost = fuelCostFromLog + fuelCostFromUnloggedTrips;
+      const totalMaintCost = maint.reduce((s, m) => s + num(m.cost), 0);
+      const totalDriverPay = trips.reduce((s, t) => s + num(t.driverPay), 0);
+      const totalOtherCost = trips.reduce((s, t) => s + num(t.otherCost), 0);
+      const totalExpenses = totalFuelCost + totalMaintCost + totalDriverPay + totalOtherCost;
+      const netProfit = revenue - totalExpenses;
+      const totalKm = trips.reduce((s, t) => s + num(t.distance), 0);
+      const activeVehicles = state.vehicles.filter(v => v.status !== "На ТО").length;
+      const alerts = getAlerts();
+
+      el.innerHTML = `
+        <div class="space-y-6">
+          <!-- Period filter + Quick actions -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex rounded-xl bg-white dark:bg-slate-900 p-1 border border-slate-200 dark:border-slate-800 shadow-sm">
+              ${[
+                ["all", "Весь час"],
+                ["this_month", "Цей місяць"],
+                ["last_month", "Минулий місяць"],
+                ["this_year", "Цей рік"]
+              ].map(([k, lbl]) => `
+                <button onclick="window.setDashboardPeriod('${k}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${dashboardPeriod === k ? "bg-indigo-600 text-white shadow-sm" : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"}">${lbl}</button>
+              `).join("")}
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="window.openVehiclePdfReport('${activeVehicleId || "all_separate"}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">📄 Експорт у PDF</button>
+              <button onclick="window.openModal('vehicle')" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold hover:border-indigo-500 transition">+ Авто</button>
+              <button onclick="window.openModal('fuel')" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold hover:border-indigo-500 transition">+ Заправка</button>
+              <button onclick="window.openModal('maintenance')" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold hover:border-indigo-500 transition">+ ТО / Ремонт</button>
+            </div>
+          </div>
+
+          <!-- KPI Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Чистий прибуток</div>
+              <div class="mt-2 text-2xl font-extrabold ${netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}">${fmtMoney(netProfit)}</div>
+              <div class="mt-1 text-xs text-slate-400">Маржа: ${revenue > 0 ? fmtNum((netProfit / revenue) * 100, 1) : "0"}%</div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Дохід (Фрахт)</div>
+              <div class="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">${fmtMoney(revenue)}</div>
+              <div class="mt-1 text-xs text-slate-400">Рейсів: ${trips.length}</div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Загальні витрати</div>
+              <div class="mt-2 text-2xl font-extrabold text-rose-600 dark:text-rose-400">${fmtMoney(totalExpenses)}</div>
+              <div class="mt-1 text-xs text-slate-400">Пальне: ${fmtMoney(totalFuelCost)}</div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Пробіг у рейсах</div>
+              <div class="mt-2 text-2xl font-extrabold text-indigo-600 dark:text-indigo-400">${fmtNum(totalKm)} км</div>
+              <div class="mt-1 text-xs text-slate-400">Собівартість: ${totalKm > 0 ? fmtNum(totalExpenses / totalKm, 1) : "0"} грн/км</div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Автопарк</div>
+              <div class="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">${activeVehicles} / ${state.vehicles.length}</div>
+              <div class="mt-1 text-xs text-slate-400">Активних машин</div>
+            </div>
+          </div>
+
+          ${activeVeh ? `
+            <div class="p-4 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800/60 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Окремий облік автомобіля</div>
+                <div class="text-base font-bold mt-0.5">${esc(activeVeh.plate)} — ${esc(activeVeh.brand)} <span class="text-xs font-normal text-slate-500 dark:text-slate-400">(одометр: ${fmtNum(activeVeh.mileage)} км)</span></div>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="window.openVehiclePdfReport('${activeVeh.id}')" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">📄 PDF-звіт по цьому авто</button>
+                <button onclick="window.selectActiveVehicle('')" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">Показати всі авто</button>
+              </div>
+            </div>
+          ` : (state.vehicles.length > 0 ? `
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-bold text-sm sm:text-base">Окремий підрахунок по кожній машині</h2>
+                <button onclick="window.openVehiclePdfReport('all_separate')" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Конвертувати всі в PDF (окремо) →</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr class="bg-slate-50 dark:bg-slate-800/40 text-xs uppercase text-slate-500">
+                      <th class="py-2.5 px-4">Автомобіль</th>
+                      <th class="py-2.5 px-4 text-right">Рейси / Пробіг</th>
+                      <th class="py-2.5 px-4 text-right">Дохід</th>
+                      <th class="py-2.5 px-4 text-right">Пальне</th>
+                      <th class="py-2.5 px-4 text-right">ТО / Ремонти</th>
+                      <th class="py-2.5 px-4 text-right">Водій + Інші</th>
+                      <th class="py-2.5 px-4 text-right">Чистий прибуток</th>
+                      <th class="py-2.5 px-4 text-right">PDF</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                    ${state.vehicles.map(v => {
+                      const s = getVehicleStats(v.id, dashboardPeriod);
+                      return `
+                        <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                          <td class="py-2.5 px-4 whitespace-nowrap">
+                            <button onclick="window.selectActiveVehicle('${v.id}')" class="text-left group">
+                              <span class="font-mono font-bold text-indigo-600 dark:text-indigo-400 group-hover:underline">${esc(v.plate)}</span>
+                              <span class="text-xs text-slate-500 dark:text-slate-400 ml-1.5">${esc(v.brand)}</span>
+                            </button>
+                          </td>
+                          <td class="py-2.5 px-4 text-right whitespace-nowrap text-xs">${s.tripsCount} / ${fmtNum(s.totalKm)} км</td>
+                          <td class="py-2.5 px-4 text-right whitespace-nowrap font-semibold">${fmtMoney(s.revenue)}</td>
+                          <td class="py-2.5 px-4 text-right whitespace-nowrap text-amber-600 dark:text-amber-400">${fmtMoney(s.fuelTotalExp)}</td>
+                          <td class="py-2.5 px-4 text-right whitespace-nowrap text-indigo-600 dark:text-indigo-400">${fmtMoney(s.maintExp)}</td>
+                          <td class="py-2.5 px-4 text-right whitespace-nowrap text-slate-500">${fmtMoney(s.driverPayExp + s.otherExp)}</td>
+                          <td class="py-2.5 px-4 text-right whitespace-nowrap font-bold ${s.profit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}">${fmtMoney(s.profit)}</td>
+                          <td class="py-2.5 px-4 text-right whitespace-nowrap">
+                            <button onclick="window.openVehiclePdfReport('${v.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 text-xs font-semibold hover:bg-indigo-100 transition">PDF</button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : "")}
+
+          <!-- Charts + Alerts -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="font-bold text-base">Дохід vs Витрати по автомобілях</h2>
+                <span class="text-xs text-slate-400">грн</span>
+              </div>
+              ${state.vehicles.length === 0 ? `
+                <div class="h-64 flex flex-col items-center justify-center text-center text-slate-400">
+                  <p class="text-sm mb-3">Ще немає доданих автомобілів для побудови графіка</p>
+                  <button onclick="window.openModal('vehicle')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Додати перше авто</button>
+                </div>
+              ` : `<div class="h-64 relative"><canvas id="chartVehicles"></canvas></div>`}
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+              <h2 class="font-bold text-base mb-4">Структура витрат</h2>
+              ${totalExpenses <= 0 ? `
+                <div class="h-64 flex flex-col items-center justify-center text-center text-slate-400">
+                  <p class="text-sm">Витрати поки відсутні (0 грн)</p>
+                </div>
+              ` : `<div class="h-64 relative"><canvas id="chartExpenses"></canvas></div>`}
+            </div>
+          </div>
+
+          <!-- Smart Alerts & Recent Trips -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="font-bold text-base">Центр сповіщень (ТО, документи, склад)</h2>
+                <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${alerts.length ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"}">${alerts.length}</span>
+              </div>
+              ${alerts.length === 0 ? `
+                <div class="py-10 text-center text-sm text-slate-400">
+                  Усе під контролем — прострочених ТО, страховок або критичних залишків немає.
+                </div>
+              ` : `
+                <div class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                  ${alerts.map(a => `
+                    <div onclick="window.switchTab('${a.tab}')" class="cursor-pointer p-3 rounded-xl border ${a.level === "danger" ? "bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60" : "bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60"} hover:opacity-90 transition">
+                      <div class="text-sm font-semibold ${a.level === "danger" ? "text-rose-700 dark:text-rose-300" : "text-amber-700 dark:text-amber-300"}">${esc(a.title)}</div>
+                      <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">${esc(a.desc)}</div>
+                    </div>
+                  `).join("")}
+                </div>
+              `}
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="font-bold text-base">Останні рейси</h2>
+                <button onclick="window.switchTab('trips')" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Усі рейси →</button>
+              </div>
+              ${trips.length === 0 ? `
+                <div class="py-10 text-center">
+                  <p class="text-sm text-slate-400 mb-3">Рейсів за обраний період ще немає</p>
+                  <button onclick="window.openModal('trip')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Створити рейс</button>
+                </div>
+              ` : `
+                <div class="space-y-2.5">
+                  ${[...trips].sort((a,b) => (b.date || "").localeCompare(a.date || "")).slice(0, 5).map(t => {
+                    const prof = num(t.freight) - num(t.fuelCost) - num(t.otherCost) - num(t.driverPay);
+                    return `
+                      <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                          <div class="text-sm font-semibold truncate">${esc(t.routeFrom)} → ${esc(t.routeTo)}</div>
+                          <div class="text-xs text-slate-400">${esc(t.date)} · ${esc(getVehicleLabel(t.vehicleId))} · ${fmtNum(t.distance)} км</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                          <div class="text-sm font-bold ${prof >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}">${fmtMoney(prof)}</div>
+                          <div class="text-[11px] text-slate-400">Фрахт: ${fmtMoney(t.freight)}</div>
+                        </div>
+                      </div>
+                    `;
+                  }).join("")}
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+
+      renderDashboardCharts();
+    }
+
+    function renderDashboardCharts() {
+      if (charts.vehicles) { charts.vehicles.destroy(); charts.vehicles = null; }
+      if (charts.expenses) { charts.expenses.destroy(); charts.expenses = null; }
+
+      const isDark = document.documentElement.classList.contains("dark");
+      const textColor = isDark ? "#cbd5e1" : "#475569";
+      const gridColor = isDark ? "rgba(148,163,184,0.12)" : "rgba(148,163,184,0.2)";
+
+      const ctxV = document.getElementById("chartVehicles");
+      if (ctxV && state.vehicles.length > 0) {
+        const targetVehicles = activeVehicleId ? state.vehicles.filter(v => v.id === activeVehicleId) : state.vehicles;
+        const trips = filterByPeriod(state.trips);
+        const fuel = filterByPeriod(state.fuel);
+        const maint = filterByPeriod(state.maintenance);
+        const labels = targetVehicles.map(v => v.plate);
+        const revData = targetVehicles.map(v => trips.filter(t => t.vehicleId === v.id).reduce((s, t) => s + num(t.freight), 0));
+        const expData = targetVehicles.map(v => {
+          const tExp = trips.filter(t => t.vehicleId === v.id).reduce((s, t) => s + num(t.otherCost) + num(t.driverPay) + (t.fuelLogged ? 0 : num(t.fuelCost)), 0);
+          const fExp = fuel.filter(f => f.vehicleId === v.id).reduce((s, f) => s + num(f.total), 0);
+          const mExp = maint.filter(m => m.vehicleId === v.id).reduce((s, m) => s + num(m.cost), 0);
+          return tExp + fExp + mExp;
+        });
+
+        charts.vehicles = new Chart(ctxV, {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [
+              { label: "Дохід", data: revData, backgroundColor: "#10b981", borderRadius: 6 },
+              { label: "Витрати", data: expData, backgroundColor: "#f43f5e", borderRadius: 6 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: textColor } } },
+            scales: {
+              x: { ticks: { color: textColor }, grid: { display: false } },
+              y: { ticks: { color: textColor }, grid: { color: gridColor } }
+            }
+          }
+        });
+      }
+
+      const ctxE = document.getElementById("chartExpenses");
+      if (ctxE) {
+        const trips = filterByActiveVehicle(filterByPeriod(state.trips));
+        const fuel = filterByActiveVehicle(filterByPeriod(state.fuel));
+        const maint = filterByActiveVehicle(filterByPeriod(state.maintenance));
+        const fuelSum = fuel.reduce((s, f) => s + num(f.total), 0) + trips.reduce((s, t) => s + (t.fuelLogged ? 0 : num(t.fuelCost)), 0);
+        const maintSum = maint.reduce((s, m) => s + num(m.cost), 0);
+        const driverSum = trips.reduce((s, t) => s + num(t.driverPay), 0);
+        const otherSum = trips.reduce((s, t) => s + num(t.otherCost), 0);
+
+        if (fuelSum + maintSum + driverSum + otherSum > 0) {
+          charts.expenses = new Chart(ctxE, {
+            type: "doughnut",
+            data: {
+              labels: ["Пальне", "ТО і ремонти", "Зарплати водіям", "Дорожні / Інші"],
+              datasets: [{
+                data: [fuelSum, maintSum, driverSum, otherSum],
+                backgroundColor: ["#f59e0b", "#6366f1", "#10b981", "#ec4899"],
+                borderWidth: 0
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: "65%",
+              plugins: { legend: { position: "bottom", labels: { color: textColor, boxWidth: 12, padding: 12 } } }
+            }
+          });
+        }
+      }
+    }
+
+    // === 2. VEHICLES ===
+    window.quickVehicleStatus = async (id, status) => {
+      const v = state.vehicles.find(x => x.id === id);
+      if (!v) return;
+      v.status = status;
+      await saveState();
+      renderAll();
+      showToast(`Статус ${v.plate}: ${status}`, "info");
+    };
+
+    window.deleteItem = async (collection, id, label) => {
+      if (!confirm(`Видалити "${label}"?`)) return;
+      state[collection] = state[collection].filter(x => x.id !== id);
+      await saveState();
+      renderAll();
+      showToast("Запис видалено", "info");
+    };
+
+    function renderVehicles(el) {
+      if (state.vehicles.length === 0) {
+        el.innerHTML = emptyStateHTML(
+          "Автопарк порожній",
+          "Додайте ваші тягачі, вантажівки або причепи, щоб контролювати пробіг, ТО, страховки та прибутковість кожної машини.",
+          "Додати перше авто",
+          "window.openModal('vehicle')"
+        );
+        return;
+      }
+
+      const statusColors = {
+        "Вільний": "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+        "В рейсі": "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300",
+        "На ТО": "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+      };
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-slate-500 dark:text-slate-400">Всього одиниць техніки: <strong class="text-slate-900 dark:text-white">${state.vehicles.length}</strong></p>
+            <div class="flex gap-2">
+              <button onclick="window.openVehiclePdfReport('all_separate')" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">📄 Звіт PDF (кожна окремо)</button>
+              <button onclick="window.openModal('vehicle')" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm">+ Додати авто</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            ${state.vehicles.map(v => {
+              const st = getVehicleStats(v.id);
+              const interval = num(v.serviceInterval) || 15000;
+              const since = Math.max(0, num(v.mileage) - num(v.lastServiceMileage));
+              const pct = Math.min(100, Math.round((since / interval) * 100));
+              const left = interval - since;
+              const barColor = left <= 0 ? "bg-rose-500" : left <= 1500 ? "bg-amber-500" : "bg-emerald-500";
+              return `
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4">
+                  <div>
+                    <div class="flex items-start justify-between gap-2">
+                      <div>
+                        <span class="inline-block px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-mono text-sm font-bold tracking-wider">${esc(v.plate)}</span>
+                        <h3 class="mt-2 font-bold text-base">${esc(v.brand)} ${v.year ? `(${esc(v.year)})` : ""}</h3>
+                        <p class="text-xs text-slate-400">${esc(v.type || "Вантажівка")} · Норма: ${fmtNum(v.fuelNorm, 1)} л/100км</p>
+                      </div>
+                      <select onchange="window.quickVehicleStatus('${v.id}', this.value)" class="text-xs font-semibold px-2.5 py-1 rounded-lg border-0 outline-none cursor-pointer ${statusColors[v.status] || statusColors['Вільний']}">
+                        ${["Вільний", "В рейсі", "На ТО"].map(s => `<option value="${s}" ${v.status === s ? "selected" : ""} class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">${s}</option>`).join("")}
+                      </select>
+                    </div>
+
+                    <!-- Mileage & Service Progress -->
+                    <div class="mt-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                      <div class="flex justify-between text-xs mb-1.5">
+                        <span class="text-slate-500 dark:text-slate-400">Одометр: <strong class="text-slate-900 dark:text-white">${fmtNum(v.mileage)} км</strong></span>
+                        <span class="${left <= 0 ? "text-rose-500 font-bold" : left <= 1500 ? "text-amber-500 font-semibold" : "text-slate-500 dark:text-slate-400"}">
+                          ${left <= 0 ? `Прострочено ТО (+${fmtNum(Math.abs(left))} км)` : `До ТО: ${fmtNum(left)} км`}
+                        </span>
+                      </div>
+                      <div class="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                        <div class="h-full ${barColor} rounded-full transition-all" style="width:${pct}%"></div>
+                      </div>
+                    </div>
+
+                    <!-- Docs dates -->
+                    <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
+                      <div class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40">
+                        <div class="text-slate-400">Страховка до</div>
+                        <div class="font-semibold mt-0.5">${esc(v.insuranceDate || "Не вказано")}</div>
+                      </div>
+                      <div class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40">
+                        <div class="text-slate-400">ОТК до</div>
+                        <div class="font-semibold mt-0.5">${esc(v.otkDate || "Не вказано")}</div>
+                      </div>
+                    </div>
+
+                    <!-- Vehicle Financials -->
+                    <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 text-center">
+                      <div>
+                        <div class="text-[11px] text-slate-400">Дохід</div>
+                        <div class="text-xs font-bold">${fmtMoney(st.revenue)}</div>
+                      </div>
+                      <div>
+                        <div class="text-[11px] text-slate-400">Витрати</div>
+                        <div class="text-xs font-bold text-rose-500">${fmtMoney(st.totalExpenses)}</div>
+                      </div>
+                      <div>
+                        <div class="text-[11px] text-slate-400">Прибуток</div>
+                        <div class="text-xs font-bold ${st.profit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}">${fmtMoney(st.profit)}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                    <span class="text-slate-400">Собівартість: <strong>${fmtNum(st.costPerKm, 1)} грн/км</strong></span>
+                    <div class="flex flex-wrap gap-1.5">
+                      <button onclick="window.openVehicleAccounting('${v.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 font-semibold transition">Облік</button>
+                      <button onclick="window.openVehiclePdfReport('${v.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 font-semibold transition">📄 PDF</button>
+                      <button onclick="window.openModal('vehicle', '${v.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium transition">Ред.</button>
+                      <button onclick="window.deleteItem('vehicles', '${v.id}', '${esc(v.plate)}')" class="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 font-medium transition">✕</button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    // === 3. TRIPS & WAYBILLS ===
+    window.setTripFilters = (search, vehicleId) => {
+      if (search !== null) tripSearch = search;
+      if (vehicleId !== null) tripVehicleFilter = vehicleId;
+      renderCurrentTab();
+    };
+
+    function renderTrips(el) {
+      if (state.trips.length === 0) {
+        el.innerHTML = emptyStateHTML(
+          "Ще немає жодного рейсу",
+          "Створіть перший рейс із живим калькулятором рентабельності, автооновленням пробігу та друком подорожнього листа.",
+          "Створити перший рейс",
+          "window.openModal('trip')"
+        );
+        return;
+      }
+
+      const q = tripSearch.trim().toLowerCase();
+      const filtered = [...state.trips]
+        .filter(t => (!tripVehicleFilter || t.vehicleId === tripVehicleFilter))
+        .filter(t => !q || `${t.routeFrom} ${t.routeTo} ${t.client} ${getVehicleLabel(t.vehicleId)} ${getDriverLabel(t.driverId)}`.toLowerCase().includes(q))
+        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+      const statusPill = {
+        "Запланований": "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+        "В дорозі": "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300",
+        "Завершений": "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+        "Оплачений": "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+      };
+
+      el.innerHTML = `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+              <input type="text" value="${esc(tripSearch)}" oninput="window.setTripFilters(this.value, null)" placeholder="Пошук по маршруту, замовнику, авто..."
+                class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm outline-none focus:border-indigo-500 w-full sm:w-72" />
+              <select onchange="window.setTripFilters(null, this.value)" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm outline-none">
+                <option value="">Усі авто</option>
+                ${state.vehicles.map(v => `<option value="${v.id}" ${tripVehicleFilter === v.id ? "selected" : ""}>${esc(v.plate)} — ${esc(v.brand)}</option>`).join("")}
+              </select>
+            </div>
+            <button onclick="window.openModal('trip')" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm">+ Новий рейс</button>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs uppercase text-slate-500 dark:text-slate-400">
+                    <th class="py-3 px-4">Дата / Статус</th>
+                    <th class="py-3 px-4">Маршрут / Замовник</th>
+                    <th class="py-3 px-4">Авто / Водій</th>
+                    <th class="py-3 px-4 text-right">Пробіг</th>
+                    <th class="py-3 px-4 text-right">Фрахт</th>
+                    <th class="py-3 px-4 text-right">Витрати</th>
+                    <th class="py-3 px-4 text-right">Чистий прибуток</th>
+                    <th class="py-3 px-4 text-right">Дії</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                  ${filtered.map(t => {
+                    const exp = num(t.fuelCost) + num(t.otherCost) + num(t.driverPay);
+                    const prof = num(t.freight) - exp;
+                    const margin = num(t.freight) > 0 ? (prof / num(t.freight)) * 100 : 0;
+                    return `
+                      <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition">
+                        <td class="py-3 px-4 whitespace-nowrap">
+                          <div class="font-medium">${esc(t.date)}</div>
+                          <span class="inline-block mt-1 px-2 py-0.5 rounded-md text-[11px] font-semibold ${statusPill[t.status] || statusPill['Завершений']}">${esc(t.status || "Завершений")}</span>
+                        </td>
+                        <td class="py-3 px-4">
+                          <div class="font-semibold">${esc(t.routeFrom)} → ${esc(t.routeTo)}</div>
+                          <div class="text-xs text-slate-400">${esc(t.client || "Замовник не вказаний")}</div>
+                        </td>
+                        <td class="py-3 px-4 whitespace-nowrap">
+                          <div class="font-medium">${esc(getVehicleLabel(t.vehicleId))}</div>
+                          <div class="text-xs text-slate-400">${esc(getDriverLabel(t.driverId))}</div>
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">${fmtNum(t.distance)} км</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap font-semibold">${fmtMoney(t.freight)}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap text-rose-500">${fmtMoney(exp)}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          <div class="font-bold ${prof >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}">${fmtMoney(prof)}</div>
+                          <div class="text-[11px] text-slate-400">${fmtNum(margin, 1)}%</div>
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          <div class="inline-flex gap-1.5">
+                            <button onclick="window.openWaybill('${t.id}')" title="Подорожній лист" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 text-xs font-semibold hover:bg-indigo-100 transition">Лист</button>
+                            <button onclick="window.openModal('trip', '${t.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition">Ред.</button>
+                            <button onclick="window.deleteItem('trips', '${t.id}', '${esc(t.routeFrom)} → ${esc(t.routeTo)}')" class="px-2 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-medium hover:bg-rose-100 transition">✕</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // === 4. FUEL ===
+    function renderFuel(el) {
+      if (state.fuel.length === 0) {
+        el.innerHTML = emptyStateHTML(
+          "Журнал заправок порожній",
+          "Фіксуйте кожну заправку (літри, ціну, одометр), щоб автоматично вираховувати фактичну витрату л/100 км і контролювати перевитрати.",
+          "Додати заправку",
+          "window.openModal('fuel')"
+        );
+        return;
+      }
+
+      const fuelList = filterByActiveVehicle(state.fuel);
+      const sorted = [...fuelList].sort((a, b) => (b.date || "").localeCompare(a.date || "") || num(b.odometer) - num(a.odometer));
+      const totalLiters = fuelList.reduce((s, f) => s + num(f.liters), 0);
+      const totalCost = fuelList.reduce((s, f) => s + num(f.total), 0);
+      const avgPrice = totalLiters > 0 ? totalCost / totalLiters : 0;
+
+      // Compute actual l/100km per vehicle based on previous odometer entry
+      const byVehicle = {};
+      [...state.fuel].sort((a, b) => num(a.odometer) - num(b.odometer)).forEach(f => {
+        if (!byVehicle[f.vehicleId]) byVehicle[f.vehicleId] = [];
+        byVehicle[f.vehicleId].push(f);
+      });
+      const actualConsMap = {};
+      Object.entries(byVehicle).forEach(([vid, list]) => {
+        for (let i = 1; i < list.length; i++) {
+          const dist = num(list[i].odometer) - num(list[i - 1].odometer);
+          if (dist > 0 && num(list[i].liters) > 0) {
+            actualConsMap[list[i].id] = (num(list[i].liters) / dist) * 100;
+          }
+        }
+      });
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-xs text-slate-400 uppercase font-semibold">Усього заправлено</div>
+              <div class="text-xl font-extrabold mt-1">${fmtNum(totalLiters, 1)} л</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-xs text-slate-400 uppercase font-semibold">Загальна сума</div>
+              <div class="text-xl font-extrabold mt-1 text-rose-600 dark:text-rose-400">${fmtMoney(totalCost)}</div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <div class="text-xs text-slate-400 uppercase font-semibold">Середня ціна</div>
+                <div class="text-xl font-extrabold mt-1">${fmtNum(avgPrice, 2)} грн/л</div>
+              </div>
+              <button onclick="window.openModal('fuel')" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">+ Заправка</button>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs uppercase text-slate-500">
+                    <th class="py-3 px-4">Дата</th>
+                    <th class="py-3 px-4">Авто</th>
+                    <th class="py-3 px-4">АЗС / Коментар</th>
+                    <th class="py-3 px-4 text-right">Одометр</th>
+                    <th class="py-3 px-4 text-right">Літри</th>
+                    <th class="py-3 px-4 text-right">Ціна / Сума</th>
+                    <th class="py-3 px-4 text-right">Факт л/100км</th>
+                    <th class="py-3 px-4 text-right">Дії</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                  ${sorted.map(f => {
+                    const v = state.vehicles.find(x => x.id === f.vehicleId);
+                    const cons = actualConsMap[f.id];
+                    const norm = v ? num(v.fuelNorm) : 0;
+                    const over = cons && norm > 0 && cons > norm * 1.05;
+                    return `
+                      <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                        <td class="py-3 px-4 whitespace-nowrap">${esc(f.date)}</td>
+                        <td class="py-3 px-4 font-medium whitespace-nowrap">${esc(getVehicleLabel(f.vehicleId))}</td>
+                        <td class="py-3 px-4 text-slate-500 dark:text-slate-400">${esc(f.station || "—")}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">${f.odometer ? fmtNum(f.odometer) + " км" : "—"}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap font-semibold">${fmtNum(f.liters, 1)} л</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          <div class="font-bold">${fmtMoney(f.total)}</div>
+                          <div class="text-[11px] text-slate-400">${fmtNum(f.pricePerLiter, 2)} грн/л</div>
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          ${cons ? `
+                            <span class="px-2 py-0.5 rounded-lg text-xs font-bold ${over ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"}">
+                              ${fmtNum(cons, 1)} л ${over ? "⚠ Перевитрата" : ""}
+                            </span>
+                          ` : `<span class="text-xs text-slate-400">—</span>`}
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          <button onclick="window.deleteItem('fuel', '${f.id}', 'Заправка ${esc(f.date)}')" class="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs">✕</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // === 5. MAINTENANCE ===
+    function renderMaintenance(el) {
+      if (state.maintenance.length === 0) {
+        el.innerHTML = emptyStateHTML(
+          "Журнал ТО і ремонтів порожній",
+          "Ведіть історію обслуговування, заміни мастил, гуми та ремонтів. При виборі «Планове ТО» лічильник до наступного ТО оновлюється автоматично.",
+          "Додати запис ТО / Ремонту",
+          "window.openModal('maintenance')"
+        );
+        return;
+      }
+
+      const maintList = filterByActiveVehicle(state.maintenance);
+      const sorted = [...maintList].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      const total = maintList.reduce((s, m) => s + num(m.cost), 0);
+
+      el.innerHTML = `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="text-sm text-slate-500 dark:text-slate-400">Усього витрачено на сервіс: <strong class="text-rose-600 dark:text-rose-400 text-base">${fmtMoney(total)}</strong></div>
+            <button onclick="window.openModal('maintenance')" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">+ Додати ТО / Ремонт</button>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs uppercase text-slate-500">
+                    <th class="py-3 px-4">Дата</th>
+                    <th class="py-3 px-4">Авто</th>
+                    <th class="py-3 px-4">Тип</th>
+                    <th class="py-3 px-4">Опис / СТО</th>
+                    <th class="py-3 px-4 text-right">Пробіг</th>
+                    <th class="py-3 px-4 text-right">Вартість</th>
+                    <th class="py-3 px-4 text-right">Дії</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                  ${sorted.map(m => `
+                    <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                      <td class="py-3 px-4 whitespace-nowrap">${esc(m.date)}</td>
+                      <td class="py-3 px-4 font-medium whitespace-nowrap">${esc(getVehicleLabel(m.vehicleId))}</td>
+                      <td class="py-3 px-4 whitespace-nowrap">
+                        <span class="px-2 py-0.5 rounded-lg text-xs font-semibold ${m.type === "Планове ТО" ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300" : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"}">${esc(m.type)}</span>
+                      </td>
+                      <td class="py-3 px-4 text-slate-600 dark:text-slate-300">${esc(m.description)}</td>
+                      <td class="py-3 px-4 text-right whitespace-nowrap">${m.mileage ? fmtNum(m.mileage) + " км" : "—"}</td>
+                      <td class="py-3 px-4 text-right whitespace-nowrap font-bold text-rose-600 dark:text-rose-400">${fmtMoney(m.cost)}</td>
+                      <td class="py-3 px-4 text-right whitespace-nowrap">
+                        <button onclick="window.deleteItem('maintenance', '${m.id}', '${esc(m.type)}')" class="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs">✕</button>
+                      </td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // === 6. INVENTORY ===
+    window.restockPart = async (id) => {
+      const item = state.inventory.find(x => x.id === id);
+      if (!item) return;
+      const add = parseFloat(prompt(`Скільки додати на склад для "${item.name}" (${item.unit || "шт"})?`, "1"));
+      if (!add || add <= 0) return;
+      item.qty = num(item.qty) + add;
+      await saveState();
+      renderAll();
+      showToast(`Поповнено: ${item.name} (+${add})`, "success");
+    };
+
+    function renderInventory(el) {
+      if (state.inventory.length === 0) {
+        el.innerHTML = emptyStateHTML(
+          "Склад запчастин порожній",
+          "Додайте фільтри, мастила, колодки та інші запчастини. Їх можна в один клік списувати на конкретне авто з автоматичним записом у витрати на ТО.",
+          "Додати першу запчастину",
+          "window.openModal('part')"
+        );
+        return;
+      }
+
+      const totalVal = state.inventory.reduce((s, i) => s + num(i.qty) * num(i.price), 0);
+
+      el.innerHTML = `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="text-sm text-slate-500 dark:text-slate-400">Позицій: <strong>${state.inventory.length}</strong> · Вартість складу: <strong class="text-slate-900 dark:text-white">${fmtMoney(totalVal)}</strong></div>
+            <button onclick="window.openModal('part')" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">+ Додати запчастину</button>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs uppercase text-slate-500">
+                    <th class="py-3 px-4">Назва / Артикул</th>
+                    <th class="py-3 px-4 text-right">Залишок</th>
+                    <th class="py-3 px-4 text-right">Ціна / од.</th>
+                    <th class="py-3 px-4 text-right">Сума</th>
+                    <th class="py-3 px-4 text-right">Дії</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                  ${state.inventory.map(it => {
+                    const low = num(it.qty) <= num(it.minQty);
+                    return `
+                      <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                        <td class="py-3 px-4">
+                          <div class="font-semibold">${esc(it.name)}</div>
+                          <div class="text-xs text-slate-400">${esc(it.sku || "Без артикулу")}</div>
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          <span class="px-2.5 py-0.5 rounded-lg font-bold text-xs ${low ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"}">
+                            ${fmtNum(it.qty)} ${esc(it.unit || "шт")}
+                          </span>
+                          <div class="text-[11px] text-slate-400 mt-0.5">Мін: ${fmtNum(it.minQty)}</div>
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">${fmtMoney(it.price)}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap font-bold">${fmtMoney(num(it.qty) * num(it.price))}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          <div class="inline-flex gap-1.5">
+                            <button onclick="window.openModal('writeoff', '${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 text-xs font-semibold hover:bg-indigo-100 transition">Списати на авто</button>
+                            <button onclick="window.restockPart('${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-100 transition">+ Прихід</button>
+                            <button onclick="window.deleteItem('inventory', '${it.id}', '${esc(it.name)}')" class="px-2 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs">✕</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // === 7. DRIVERS & SALARIES ===
+    function renderDrivers(el) {
+      if (state.drivers.length === 0) {
+        el.innerHTML = emptyStateHTML(
+          "Список водіїв порожній",
+          "Додайте водіїв із їхньою ставкою або % від фрахту, щоб автоматично рахувати нарахування з рейсів, аванси та залишок зарплати до виплати.",
+          "Додати першого водія",
+          "window.openModal('driver')"
+        );
+        return;
+      }
+
+      el.innerHTML = `
+        <div class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-slate-500 dark:text-slate-400">Водіїв у штаті: <strong class="text-slate-900 dark:text-white">${state.drivers.length}</strong></p>
+            <div class="flex gap-2">
+              <button onclick="window.openModal('salary')" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">💸 Виплата / Аванс</button>
+              <button onclick="window.openModal('driver')" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">+ Додати водія</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            ${state.drivers.map(d => {
+              const dTrips = state.trips.filter(t => t.driverId === d.id);
+              const earned = dTrips.reduce((s, t) => s + num(t.driverPay), 0);
+              const paid = state.salaryPayments.filter(p => p.driverId === d.id).reduce((s, p) => s + (p.kind === "Премія" ? -num(p.amount) : num(p.amount)), 0);
+              const balance = earned - paid;
+              return `
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 class="font-bold text-base">${esc(d.name)}</h3>
+                      <p class="text-xs text-slate-400">${esc(d.phone || "Телефон не вказано")}</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold">
+                      ${d.payType === "percent" ? `${fmtNum(d.rate)}% від фрахту` : `${fmtMoney(d.rate)} / рейс`}
+                    </span>
+                  </div>
+
+                  <div class="text-xs space-y-1 text-slate-500 dark:text-slate-400">
+                    <div>Закріплене авто: <strong class="text-slate-800 dark:text-slate-200">${esc(getVehicleLabel(d.vehicleId))}</strong></div>
+                    <div>Посвідчення до: <strong class="text-slate-800 dark:text-slate-200">${esc(d.licenseDate || "—")}</strong> · Рейсів: <strong>${dTrips.length}</strong></div>
+                  </div>
+
+                  <div class="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-center">
+                    <div>
+                      <div class="text-[11px] text-slate-400">Нараховано</div>
+                      <div class="text-xs font-bold">${fmtMoney(earned)}</div>
+                    </div>
+                    <div>
+                      <div class="text-[11px] text-slate-400">Виплачено</div>
+                      <div class="text-xs font-bold text-emerald-600 dark:text-emerald-400">${fmtMoney(paid)}</div>
+                    </div>
+                    <div>
+                      <div class="text-[11px] text-slate-400">До виплати</div>
+                      <div class="text-xs font-bold ${balance > 0 ? "text-amber-600 dark:text-amber-400" : "text-slate-500"}">${fmtMoney(balance)}</div>
+                    </div>
+                  </div>
+
+                  <div class="flex justify-end gap-2 pt-1">
+                    <button onclick="window.openModal('driver', '${d.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium">Редагувати</button>
+                    <button onclick="window.deleteItem('drivers', '${d.id}', '${esc(d.name)}')" class="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-medium">Видалити</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+
+          ${state.salaryPayments.length > 0 ? `
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 font-bold text-sm">Історія виплат та авансів</div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr class="bg-slate-50 dark:bg-slate-800/40 text-xs uppercase text-slate-500">
+                      <th class="py-2.5 px-4">Дата</th>
+                      <th class="py-2.5 px-4">Водій</th>
+                      <th class="py-2.5 px-4">Тип</th>
+                      <th class="py-2.5 px-4">Коментар</th>
+                      <th class="py-2.5 px-4 text-right">Сума</th>
+                      <th class="py-2.5 px-4 text-right"></th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                    ${[...state.salaryPayments].sort((a,b) => (b.date || "").localeCompare(a.date || "")).map(p => `
+                      <tr>
+                        <td class="py-2.5 px-4">${esc(p.date)}</td>
+                        <td class="py-2.5 px-4 font-medium">${esc(getDriverLabel(p.driverId))}</td>
+                        <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 dark:bg-slate-800">${esc(p.kind)}</span></td>
+                        <td class="py-2.5 px-4 text-slate-400">${esc(p.note || "—")}</td>
+                        <td class="py-2.5 px-4 text-right font-bold">${fmtMoney(p.amount)}</td>
+                        <td class="py-2.5 px-4 text-right"><button onclick="window.deleteItem('salaryPayments', '${p.id}', 'Виплата')" class="text-rose-500 text-xs px-2">✕</button></td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }
+
+    // === 7.5 REPORTS & PDF PER VEHICLE ===
+    window.setReportOption = (key, val) => {
+      if (key === "scope") reportScope = val;
+      else if (key === "period") reportPeriod = val;
+      else if (key === "from") reportDateFrom = val;
+      else if (key === "to") reportDateTo = val;
+      else if (key === "trips") reportIncTrips = val;
+      else if (key === "fuel") reportIncFuel = val;
+      else if (key === "maint") reportIncMaint = val;
+      renderCurrentTab();
+    };
+
+    function getReportPeriodLabel() {
+      if (reportPeriod === "all") return "Весь період";
+      if (reportPeriod === "this_month") return "Поточний місяць";
+      if (reportPeriod === "last_month") return "Минулий місяць";
+      if (reportPeriod === "this_year") return "Поточний рік";
+      if (reportPeriod === "custom") {
+        const f = reportDateFrom || "початку";
+        const t = reportDateTo || todayStr();
+        return `${f} — ${t}`;
+      }
+      return "Весь період";
+    }
+
+    function buildSingleVehicleReportHTML(v, index, totalCount, isFirstBlock) {
+      const s = getVehicleStats(v.id, reportPeriod, reportDateFrom, reportDateTo);
+      const breakClass = isFirstBlock ? "" : "pdf-page-break mt-8 pt-8 border-t-2 border-dashed border-slate-300";
+
+      return `
+        <section class="${breakClass} space-y-4">
+          <!-- Vehicle Header -->
+          <div class="pdf-avoid-break flex flex-wrap items-start justify-between gap-3 border-b-2 border-slate-900 pb-3">
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-slate-500 font-bold">
+                ${esc(state.settings.companyName || "CargoFlow — Облік автопарку")} · Машина ${index + 1} із ${totalCount}
+              </div>
+              <h2 class="text-xl font-extrabold text-slate-900 mt-0.5">
+                <span class="font-mono">${esc(v.plate)}</span> — ${esc(v.brand)} ${v.year ? `(${esc(v.year)})` : ""}
+              </h2>
+              <div class="text-xs text-slate-600 mt-0.5">
+                Тип: <strong>${esc(v.type || "Вантажівка")}</strong> · Поточний одометр: <strong>${fmtNum(v.mileage)} км</strong> · Норма пального: <strong>${fmtNum(v.fuelNorm, 1)} л/100км</strong>
+              </div>
+            </div>
+            <div class="text-right text-xs text-slate-600">
+              <div class="font-bold text-slate-900 text-sm">ФІНАНСОВИЙ ЗВІТ АВТО</div>
+              <div>Період: <strong>${esc(getReportPeriodLabel())}</strong></div>
+              <div>Сформовано: ${todayStr()}</div>
+            </div>
+          </div>
+
+          <!-- KPI Grid -->
+          <div class="pdf-avoid-break grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div class="p-3 rounded-lg border border-slate-200 bg-slate-50">
+              <div class="text-slate-500">Дохід (Фрахт)</div>
+              <div class="text-base font-extrabold text-slate-900 mt-0.5">${fmtMoney(s.revenue)}</div>
+              <div class="text-[11px] text-slate-500">Рейсів: ${s.tripsCount}</div>
+            </div>
+            <div class="p-3 rounded-lg border border-slate-200 bg-slate-50">
+              <div class="text-slate-500">Усього витрат</div>
+              <div class="text-base font-extrabold text-rose-700 mt-0.5">${fmtMoney(s.totalExpenses)}</div>
+              <div class="text-[11px] text-slate-500">Собівартість: ${fmtNum(s.costPerKm, 1)} грн/км</div>
+            </div>
+            <div class="p-3 rounded-lg border border-emerald-200 bg-emerald-50">
+              <div class="text-emerald-800 font-semibold">Чистий прибуток</div>
+              <div class="text-base font-extrabold ${s.profit >= 0 ? "text-emerald-700" : "text-rose-700"} mt-0.5">${fmtMoney(s.profit)}</div>
+              <div class="text-[11px] text-emerald-700">Рентабельність: ${fmtNum(s.margin, 1)}%</div>
+            </div>
+            <div class="p-3 rounded-lg border border-slate-200 bg-slate-50">
+              <div class="text-slate-500">Пробіг / Пальне</div>
+              <div class="text-base font-extrabold text-indigo-700 mt-0.5">${fmtNum(s.totalKm)} км</div>
+              <div class="text-[11px] text-slate-500">Заправлено: ${fmtNum(s.fuelLiters, 1)} л</div>
+            </div>
+          </div>
+
+          <!-- Expense Breakdown Strip -->
+          <div class="pdf-avoid-break grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs border border-slate-200 rounded-lg p-3 bg-white">
+            <div><span class="text-slate-500">Пальне разом:</span> <strong class="text-slate-900">${fmtMoney(s.fuelTotalExp)}</strong></div>
+            <div><span class="text-slate-500">ТО і ремонти:</span> <strong class="text-slate-900">${fmtMoney(s.maintExp)}</strong></div>
+            <div><span class="text-slate-500">Зарплата водію:</span> <strong class="text-slate-900">${fmtMoney(s.driverPayExp)}</strong></div>
+            <div><span class="text-slate-500">Інші витрати:</span> <strong class="text-slate-900">${fmtMoney(s.otherExp)}</strong></div>
+          </div>
+
+          ${reportIncTrips ? `
+            <div class="space-y-1.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">1. Рейси (${s.trips.length})</h3>
+              ${s.trips.length === 0 ? `<p class="text-xs text-slate-500 italic">Рейсів за обраний період не зафіксовано.</p>` : `
+                <table class="w-full border-collapse border border-slate-300 text-[11px]">
+                  <thead>
+                    <tr class="bg-slate-100 text-slate-700">
+                      <th class="border border-slate-300 px-2 py-1.5 text-left">Дата</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-left">Маршрут / Замовник</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-right">Пробіг</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-right">Фрахт</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-right">Витрати рейсу</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-right">Прибуток</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${[...s.trips].sort((a,b) => (a.date || "").localeCompare(b.date || "")).map(t => {
+                      const tExp = num(t.fuelCost) + num(t.driverPay) + num(t.otherCost);
+                      const tProf = num(t.freight) - tExp;
+                      return `
+                        <tr>
+                          <td class="border border-slate-300 px-2 py-1 whitespace-nowrap">${esc(t.date)}</td>
+                          <td class="border border-slate-300 px-2 py-1"><strong>${esc(t.routeFrom)} → ${esc(t.routeTo)}</strong>${t.client ? ` <span class="text-slate-500">(${esc(t.client)})</span>` : ""}</td>
+                          <td class="border border-slate-300 px-2 py-1 text-right whitespace-nowrap">${fmtNum(t.distance)} км</td>
+                          <td class="border border-slate-300 px-2 py-1 text-right whitespace-nowrap">${fmtMoney(t.freight)}</td>
+                          <td class="border border-slate-300 px-2 py-1 text-right whitespace-nowrap">${fmtMoney(tExp)}</td>
+                          <td class="border border-slate-300 px-2 py-1 text-right whitespace-nowrap font-bold ${tProf >= 0 ? "text-emerald-700" : "text-rose-700"}">${fmtMoney(tProf)}</td>
+                        </tr>
+                      `;
+                    }).join("")}
+                  </tbody>
+                </table>
+              `}
+            </div>
+          ` : ""}
+
+          ${reportIncFuel ? `
+            <div class="space-y-1.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">2. Заправки пального (${s.fuel.length})</h3>
+              ${s.fuel.length === 0 ? `<p class="text-xs text-slate-500 italic">Записів заправок за обраний період немає.</p>` : `
+                <table class="w-full border-collapse border border-slate-300 text-[11px]">
+                  <thead>
+                    <tr class="bg-slate-100 text-slate-700">
+                      <th class="border border-slate-300 px-2 py-1.5 text-left">Дата</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-left">АЗС / Коментар</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-right">Одометр</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-right">Літри</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-right">Ціна/л</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-right">Сума</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${[...s.fuel].sort((a,b) => (a.date || "").localeCompare(b.date || "")).map(f => `
+                      <tr>
+                        <td class="border border-slate-300 px-2 py-1 whitespace-nowrap">${esc(f.date)}</td>
+                        <td class="border border-slate-300 px-2 py-1">${esc(f.station || "—")}</td>
+                        <td class="border border-slate-300 px-2 py-1 text-right whitespace-nowrap">${f.odometer ? fmtNum(f.odometer) + " км" : "—"}</td>
+                        <td class="border border-slate-300 px-2 py-1 text-right whitespace-nowrap">${fmtNum(f.liters, 1)} л</td>
+                        <td class="border border-slate-300 px-2 py-1 text-right whitespace-nowrap">${fmtNum(f.pricePerLiter, 2)} грн</td>
+                        <td class="border border-slate-300 px-2 py-1 text-right whitespace-nowrap font-bold">${fmtMoney(f.total)}</td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              `}
+            </div>
+          ` : ""}
+
+          ${reportIncMaint ? `
+            <div class="space-y-1.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">3. ТО, ремонти та запчастини (${s.maint.length})</h3>
+              ${s.maint.length === 0 ? `<p class="text-xs text-slate-500 italic">Записів ТО та ремонтів за обраний період немає.</p>` : `
+                <table class="w-full border-collapse border border-slate-300 text-[11px]">
+                  <thead>
+                    <tr class="bg-slate-100 text-slate-700">
+                      <th class="border border-slate-300 px-2 py-1.5 text-left">Дата</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-left">Тип</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-left">Опис / СТО</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-right">Пробіг</th>
+                      <th class="border border-slate-300 px-2 py-1.5 text-right">Вартість</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${[...s.maint].sort((a,b) => (a.date || "").localeCompare(b.date || "")).map(m => `
+                      <tr>
+                        <td class="border border-slate-300 px-2 py-1 whitespace-nowrap">${esc(m.date)}</td>
+                        <td class="border border-slate-300 px-2 py-1 whitespace-nowrap">${esc(m.type)}</td>
+                        <td class="border border-slate-300 px-2 py-1">${esc(m.description)}</td>
+                        <td class="border border-slate-300 px-2 py-1 text-right whitespace-nowrap">${m.mileage ? fmtNum(m.mileage) + " км" : "—"}</td>
+                        <td class="border border-slate-300 px-2 py-1 text-right whitespace-nowrap font-bold">${fmtMoney(m.cost)}</td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              `}
+            </div>
+          ` : ""}
+        </section>
+      `;
+    }
+
+    window.downloadReportPDF = async () => {
+      const area = document.getElementById("pdfReportArea");
+      if (!area) return;
+      if (typeof window.html2pdf === "undefined") {
+        showToast("Бібліотека PDF ще завантажується — відкриваю системний друк у PDF.", "info");
+        window.printReportPDF();
+        return;
+      }
+
+      const btn = document.getElementById("btnDownloadPdf");
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Формування PDF..."; }
+
+      try {
+        const targetVeh = reportScope !== "all_separate" ? state.vehicles.find(v => v.id === reportScope) : null;
+        const safeTag = targetVeh ? targetVeh.plate.replace(/[^a-zA-Z0-9А-Яа-яІіЇїЄє_-]/g, "") : "Vsi_Avto_Okremo";
+        const filename = `CargoFlow_${safeTag}_${todayStr()}.pdf`;
+
+        const opt = {
+          margin: [10, 10, 10, 10],
+          filename,
+          image: { type: "jpeg", quality: 0.96 },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false },
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+          pagebreak: { mode: ["css", "legacy"], before: ".pdf-page-break", avoid: ".pdf-avoid-break" }
+        };
+
+        await window.html2pdf().set(opt).from(area).save();
+        showToast(`PDF збережено: ${filename}`, "success");
+      } catch (err) {
+        console.error("PDF export error:", err);
+        showToast("Не вдалося згенерувати файл напряму — використайте кнопку «Друк / PDF».", "error");
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "⬇ Завантажити PDF"; }
+      }
+    };
+
+    window.printReportPDF = () => {
+      document.body.classList.remove("print-waybill");
+      document.body.classList.add("print-report");
+      window.print();
+      setTimeout(() => document.body.classList.remove("print-report"), 500);
+    };
+
+    window.printWaybill = () => {
+      document.body.classList.remove("print-report");
+      document.body.classList.add("print-waybill");
+      window.print();
+      setTimeout(() => document.body.classList.remove("print-waybill"), 500);
+    };
+
+    function renderReports(el) {
+      if (state.vehicles.length === 0) {
+        el.innerHTML = emptyStateHTML(
+          "Немає автомобілів для звіту",
+          "Додайте свої вантажівки (наприклад, 3 окремі машини) у розділі «Автопарк», внесіть рейси й витрати — і тут можна буде в один клік формувати та завантажувати окремі PDF-звіти по кожній машині.",
+          "Додати перше авто",
+          "window.openModal('vehicle')"
+        );
+        return;
+      }
+
+      if (reportScope !== "all_separate" && !state.vehicles.some(v => v.id === reportScope)) {
+        reportScope = "all_separate";
+      }
+
+      const selectedVehicles = reportScope === "all_separate"
+        ? state.vehicles
+        : state.vehicles.filter(v => v.id === reportScope);
+
+      // Summary table when exporting all vehicles separately
+      let summaryHTML = "";
+      if (reportScope === "all_separate" && selectedVehicles.length > 1) {
+        const rows = selectedVehicles.map(v => ({ v, s: getVehicleStats(v.id, reportPeriod, reportDateFrom, reportDateTo) }));
+        const totRev = rows.reduce((a, r) => a + r.s.revenue, 0);
+        const totFuel = rows.reduce((a, r) => a + r.s.fuelTotalExp, 0);
+        const totMaint = rows.reduce((a, r) => a + r.s.maintExp, 0);
+        const totOther = rows.reduce((a, r) => a + r.s.driverPayExp + r.s.otherExp, 0);
+        const totExp = rows.reduce((a, r) => a + r.s.totalExpenses, 0);
+        const totProf = rows.reduce((a, r) => a + r.s.profit, 0);
+        const totKm = rows.reduce((a, r) => a + r.s.totalKm, 0);
+
+        summaryHTML = `
+          <section class="space-y-4 mb-6">
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b-2 border-slate-900 pb-3">
+              <div>
+                <div class="text-[11px] uppercase tracking-wider text-slate-500 font-bold">${esc(state.settings.companyName || "CargoFlow — Облік автопарку")}</div>
+                <h2 class="text-xl font-extrabold text-slate-900 mt-0.5">Зведений звіт по всіх автомобілях окремо</h2>
+                <div class="text-xs text-slate-600 mt-0.5">Кількість авто у звіті: <strong>${selectedVehicles.length}</strong> (детальний розбір кожної машини — на наступних сторінках)</div>
+              </div>
+              <div class="text-right text-xs text-slate-600">
+                <div>Період: <strong>${esc(getReportPeriodLabel())}</strong></div>
+                <div>Дата формування: ${todayStr()}</div>
+              </div>
+            </div>
+
+            <table class="w-full border-collapse border border-slate-300 text-xs">
+              <thead>
+                <tr class="bg-slate-100 text-slate-800">
+                  <th class="border border-slate-300 px-2.5 py-2 text-left">Автомобіль</th>
+                  <th class="border border-slate-300 px-2.5 py-2 text-right">Рейси / Км</th>
+                  <th class="border border-slate-300 px-2.5 py-2 text-right">Дохід</th>
+                  <th class="border border-slate-300 px-2.5 py-2 text-right">Пальне</th>
+                  <th class="border border-slate-300 px-2.5 py-2 text-right">ТО / Ремонт</th>
+                  <th class="border border-slate-300 px-2.5 py-2 text-right">Водій + Інші</th>
+                  <th class="border border-slate-300 px-2.5 py-2 text-right">Усього витрат</th>
+                  <th class="border border-slate-300 px-2.5 py-2 text-right">Чистий прибуток</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map(({ v, s }) => `
+                  <tr>
+                    <td class="border border-slate-300 px-2.5 py-2 font-semibold"><span class="font-mono">${esc(v.plate)}</span> · ${esc(v.brand)}</td>
+                    <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${s.tripsCount} / ${fmtNum(s.totalKm)}</td>
+                    <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtMoney(s.revenue)}</td>
+                    <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtMoney(s.fuelTotalExp)}</td>
+                    <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtMoney(s.maintExp)}</td>
+                    <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtMoney(s.driverPayExp + s.otherExp)}</td>
+                    <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap text-rose-700">${fmtMoney(s.totalExpenses)}</td>
+                    <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap font-bold ${s.profit >= 0 ? "text-emerald-700" : "text-rose-700"}">${fmtMoney(s.profit)}</td>
+                  </tr>
+                `).join("")}
+                <tr class="bg-slate-100 font-extrabold">
+                  <td class="border border-slate-300 px-2.5 py-2">РАЗОМ ПО АВТОПАРКУ</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtNum(totKm)} км</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtMoney(totRev)}</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtMoney(totFuel)}</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtMoney(totMaint)}</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtMoney(totOther)}</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap text-rose-700">${fmtMoney(totExp)}</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap ${totProf >= 0 ? "text-emerald-700" : "text-rose-700"}">${fmtMoney(totProf)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        `;
+      }
+
+      const hasSummary = summaryHTML.length > 0;
+      const perVehicleSections = selectedVehicles
+        .map((v, idx) => buildSingleVehicleReportHTML(v, idx, selectedVehicles.length, !hasSummary && idx === 0))
+        .join("");
+
+      el.innerHTML = `
+        <div class="space-y-5">
+          <!-- Controls Bar (hidden when printing) -->
+          <div class="no-print bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="font-bold text-base">Конструктор PDF-звіту по кожній машині</h2>
+                <p class="text-xs text-slate-400">Оберіть конкретне авто або вивантажте всі машини в один PDF із підрахунком кожної на окремій сторінці.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="btnDownloadPdf" onclick="window.downloadReportPDF()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 transition">⬇ Завантажити PDF</button>
+                <button onclick="window.printReportPDF()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-semibold transition">🖨 Друк / Векторний PDF</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div>
+                <label class="${labelCls}">Які авто включити у звіт</label>
+                <select onchange="window.setReportOption('scope', this.value)" class="${inputCls}">
+                  <option value="all_separate" ${reportScope === "all_separate" ? "selected" : ""}>Усі машини окремо (${state.vehicles.length} авто — по сторінці на кожну)</option>
+                  ${state.vehicles.map((v, idx) => `<option value="${v.id}" ${reportScope === v.id ? "selected" : ""}>Тільки #${idx + 1}: ${esc(v.plate)} — ${esc(v.brand)}</option>`).join("")}
+                </select>
+              </div>
+
+              <div>
+                <label class="${labelCls}">Період обліку</label>
+                <select onchange="window.setReportOption('period', this.value)" class="${inputCls}">
+                  <option value="all" ${reportPeriod === "all" ? "selected" : ""}>За весь час</option>
+                  <option value="this_month" ${reportPeriod === "this_month" ? "selected" : ""}>Поточний місяць</option>
+                  <option value="last_month" ${reportPeriod === "last_month" ? "selected" : ""}>Минулий місяць</option>
+                  <option value="this_year" ${reportPeriod === "this_year" ? "selected" : ""}>Поточний рік</option>
+                  <option value="custom" ${reportPeriod === "custom" ? "selected" : ""}>Довільний період (дати)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="${labelCls}">Деталізація таблиць у PDF</label>
+                <div class="flex flex-wrap items-center gap-3 pt-2 text-xs">
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" ${reportIncTrips ? "checked" : ""} onchange="window.setReportOption('trips', this.checked)" class="rounded text-indigo-600" /> Рейси</label>
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" ${reportIncFuel ? "checked" : ""} onchange="window.setReportOption('fuel', this.checked)" class="rounded text-indigo-600" /> Пальне</label>
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" ${reportIncMaint ? "checked" : ""} onchange="window.setReportOption('maint', this.checked)" class="rounded text-indigo-600" /> ТО / Ремонти</label>
+                </div>
+              </div>
+            </div>
+
+            ${reportPeriod === "custom" ? `
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                <div><label class="${labelCls}">З дати</label><input type="date" value="${esc(reportDateFrom)}" onchange="window.setReportOption('from', this.value)" class="${inputCls}" /></div>
+                <div><label class="${labelCls}">По дату</label><input type="date" value="${esc(reportDateTo)}" onchange="window.setReportOption('to', this.value)" class="${inputCls}" /></div>
+              </div>
+            ` : ""}
+          </div>
+
+          <!-- Printable / PDF Paper Preview -->
+          <div id="pdfReportArea" class="bg-white text-slate-900 rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-lg max-w-4xl mx-auto">
+            ${summaryHTML}
+            ${perVehicleSections}
+          </div>
+        </div>
+      `;
+    }
+
+    // === 8. SETTINGS / EXPORT / IMPORT ===
+    window.saveCompanySettings = async (e) => {
+      e.preventDefault();
+      state.settings.companyName = document.getElementById("setCompanyName").value.trim();
+      await saveState();
+      renderAll();
+      showToast("Налаштування збережено в хмару", "success");
+    };
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    window.exportCSV = (type) => {
+      const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      let rows = [];
+      let name = "cargoflow.csv";
+      if (type === "trips") {
+        name = `cargoflow_trips_${todayStr()}.csv`;
+        rows.push(["Дата", "Звідки", "Куди", "Замовник", "Авто", "Водій", "Пробіг (км)", "Фрахт (грн)", "Пальне (грн)", "Водію (грн)", "Інші (грн)", "Чистий прибуток (грн)", "Статус"]);
+        state.trips.forEach(t => {
+          const prof = num(t.freight) - num(t.fuelCost) - num(t.otherCost) - num(t.driverPay);
+          rows.push([t.date, t.routeFrom, t.routeTo, t.client, getVehicleLabel(t.vehicleId), getDriverLabel(t.driverId), t.distance, t.freight, t.fuelCost, t.driverPay, t.otherCost, prof, t.status]);
+        });
+      } else if (type === "vehicles") {
+        name = `cargoflow_vehicles_${todayStr()}.csv`;
+        rows.push(["Держномер", "Марка", "Рік", "Тип", "Пробіг (км)", "Інтервал ТО", "Норма л/100км", "Страховка до", "ОТК до", "Статус"]);
+        state.vehicles.forEach(v => rows.push([v.plate, v.brand, v.year, v.type, v.mileage, v.serviceInterval, v.fuelNorm, v.insuranceDate, v.otkDate, v.status]));
+      } else if (type === "fuel") {
+        name = `cargoflow_fuel_${todayStr()}.csv`;
+        rows.push(["Дата", "Авто", "АЗС", "Одометр", "Літри", "Ціна/л", "Сума (грн)"]);
+        state.fuel.forEach(f => rows.push([f.date, getVehicleLabel(f.vehicleId), f.station, f.odometer, f.liters, f.pricePerLiter, f.total]));
+      } else if (type === "maintenance") {
+        name = `cargoflow_service_${todayStr()}.csv`;
+        rows.push(["Дата", "Авто", "Тип", "Опис / СТО", "Пробіг", "Вартість (грн)"]);
+        state.maintenance.forEach(m => rows.push([m.date, getVehicleLabel(m.vehicleId), m.type, m.description, m.mileage, m.cost]));
+      }
+      const csv = "\uFEFF" + rows.map(r => r.map(csvCell).join(";")).join("\r\n");
+      downloadFile(name, csv, "text/csv;charset=utf-8;");
+      showToast("CSV-файл сформовано (відкривається в Excel)", "success");
+    };
+
+    window.exportJSON = () => {
+      downloadFile(`cargoflow_backup_${todayStr()}.json`, JSON.stringify(state, null, 2), "application/json");
+      showToast("Повну резервну копію JSON завантажено", "success");
+    };
+
+    window.importJSON = (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!confirm("Імпорт замінить поточні дані в цьому акаунті та синхронізує їх у хмару. Продовжити?")) return;
+          state = normalizeState(parsed);
+          await saveState();
+          renderAll();
+          showToast("Дані імпортовано та збережено в хмару!", "success");
+        } catch (err) {
+          showToast("Помилка читання JSON-файлу", "error");
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = "";
+    };
+
+    window.clearAllData = async () => {
+      if (!confirm("Ви впевнені? Усі авто, рейси, пальне, ТО, склад і водії будуть видалені з цього акаунта (в тому числі в хмарі)!")) return;
+      const keepName = state.settings.companyName;
+      state = EMPTY_STATE();
+      state.settings.companyName = keepName;
+      await saveState();
+      renderAll();
+      showToast("Усі дані очищено", "info");
+    };
+
+    function renderSettings(el) {
+      el.innerHTML = `
+        <div class="max-w-3xl space-y-6">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+            <h2 class="font-bold text-base mb-1">Профіль підприємства</h2>
+            <p class="text-xs text-slate-400 mb-4">Ця назва відображається в меню та автоматично підставляється в друковані подорожні листи.</p>
+            <form onsubmit="window.saveCompanySettings(event)" class="flex flex-wrap gap-3">
+              <input id="setCompanyName" type="text" value="${esc(state.settings.companyName)}" placeholder="Наприклад: ТОВ КаргоТранс або ФОП Іваненко"
+                class="flex-1 min-w-[220px] px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:border-indigo-500" />
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Зберегти</button>
+            </form>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+            <h2 class="font-bold text-base mb-1">Експорт звітів у Excel (CSV)</h2>
+            <p class="text-xs text-slate-400 mb-4">Файли у кодуванні UTF-8 BOM — коректно відкриваються з українською мовою в Microsoft Excel та Google Таблицях.</p>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <button onclick="window.exportCSV('trips')" class="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-xs font-semibold transition">📊 Рейси (.csv)</button>
+              <button onclick="window.exportCSV('vehicles')" class="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-xs font-semibold transition">🚛 Автопарк (.csv)</button>
+              <button onclick="window.exportCSV('fuel')" class="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-xs font-semibold transition">⛽ Пальне (.csv)</button>
+              <button onclick="window.exportCSV('maintenance')" class="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-xs font-semibold transition">🔧 ТО / Ремонти (.csv)</button>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+            <h2 class="font-bold text-base mb-1">Резервне копіювання (JSON)</h2>
+            <p class="text-xs text-slate-400 mb-4">Ваші дані вже синхронізуються в хмарі Firebase, але ви завжди можете завантажити локальну копію або перенести дані з іншого файлу.</p>
+            <div class="flex flex-wrap gap-3">
+              <button onclick="window.exportJSON()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">⬇ Завантажити бекап JSON</button>
+              <label class="cursor-pointer px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-semibold transition">
+                ⬆ Імпортувати JSON
+                <input type="file" accept=".json" onchange="window.importJSON(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div class="bg-rose-50/60 dark:bg-rose-950/20 rounded-2xl p-6 border border-rose-200 dark:border-rose-900/60">
+            <h2 class="font-bold text-base text-rose-700 dark:text-rose-400 mb-1">Небезпечна зона</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Повне очищення записів поточного акаунта в хмарі.</p>
+            <button onclick="window.clearAllData()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Очистити всі дані акаунта</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function emptyStateHTML(title, desc, btnText, onclickCode) {
+      return `
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-10 sm:p-16 text-center max-w-xl mx-auto mt-6">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          </div>
+          <h3 class="text-lg font-bold">${esc(title)}</h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 mb-6 leading-relaxed">${esc(desc)}</p>
+          <button onclick="${onclickCode}" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-600/20 transition">${esc(btnText)}</button>
+        </div>
+      `;
+    }
+
+    // === MODALS & FORMS ===
+    const inputCls = "w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:border-indigo-500";
+    const labelCls = "block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1";
+
+    window.closeModal = () => {
+      const root = document.getElementById("modalRoot");
+      root.classList.add("hidden");
+      root.classList.remove("flex");
+    };
+
+    window.openModal = (type, editId = null) => {
+      const root = document.getElementById("modalRoot");
+      const titleEl = document.getElementById("modalTitle");
+      const bodyEl = document.getElementById("modalBody");
+      root.classList.remove("hidden");
+      root.classList.add("flex");
+
+      if (type === "vehicle") {
+        const v = editId ? state.vehicles.find(x => x.id === editId) : null;
+        titleEl.textContent = v ? `Редагувати авто (${v.plate})` : "Додати автомобіль";
+        bodyEl.innerHTML = `
+          <form onsubmit="window.saveVehicle(event, '${editId || ""}')" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div><label class="${labelCls}">Держномер *</label><input id="fPlate" required value="${esc(v?.plate || "")}" placeholder="BX 1234 AA" class="${inputCls} uppercase font-mono" /></div>
+              <div><label class="${labelCls}">Марка та модель *</label><input id="fBrand" required value="${esc(v?.brand || "")}" placeholder="DAF XF 105 / MAN TGX" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Тип</label>
+                <select id="fType" class="${inputCls}">
+                  ${["Тягач", "Вантажівка", "Рефрижератор", "Самоскид", "Причіп / Напівпричіп", "Бус"].map(t => `<option ${v?.type === t ? "selected" : ""}>${t}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="${labelCls}">Рік випуску</label><input id="fYear" type="number" value="${esc(v?.year || "")}" placeholder="2018" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Поточний пробіг (км)</label><input id="fMileage" type="number" min="0" value="${v ? num(v.mileage) : 0}" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Пробіг останнього ТО (км)</label><input id="fLastService" type="number" min="0" value="${v ? num(v.lastServiceMileage) : 0}" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Інтервал ТО (км)</label><input id="fInterval" type="number" min="1000" value="${v ? num(v.serviceInterval) : 15000}" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Норма пального (л/100 км)</label><input id="fFuelNorm" type="number" step="0.1" min="0" value="${v ? num(v.fuelNorm) : 32}" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Страховка дійсна до</label><input id="fIns" type="date" value="${esc(v?.insuranceDate || "")}" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">ОТК дійсний до</label><input id="fOtk" type="date" value="${esc(v?.otkDate || "")}" class="${inputCls}" /></div>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onclick="window.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium">Скасувати</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Зберегти</button>
+            </div>
+          </form>
+        `;
+      } else if (type === "trip") {
+        const t = editId ? state.trips.find(x => x.id === editId) : null;
+        titleEl.textContent = t ? "Редагувати рейс" : "Новий рейс (калькулятор рентабельності)";
+        bodyEl.innerHTML = `
+          <form onsubmit="window.saveTrip(event, '${editId || ""}')" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div><label class="${labelCls}">Дата *</label><input id="tDate" type="date" required value="${esc(t?.date || todayStr())}" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Статус</label>
+                <select id="tStatus" class="${inputCls}">
+                  ${["Запланований", "В дорозі", "Завершений", "Оплачений"].map(s => `<option ${(t?.status || "Завершений") === s ? "selected" : ""}>${s}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="${labelCls}">Звідки *</label><input id="tFrom" required value="${esc(t?.routeFrom || "")}" placeholder="Хмельницький" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Куди *</label><input id="tTo" required value="${esc(t?.routeTo || "")}" placeholder="Київ / Львів" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Автомобіль</label>
+                <select id="tVehicle" class="${inputCls}">
+                  <option value="">— Не обрано —</option>
+                  ${state.vehicles.map(v => `<option value="${v.id}" ${(t ? t.vehicleId : activeVehicleId) === v.id ? "selected" : ""}>${esc(v.plate)} — ${esc(v.brand)}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="${labelCls}">Водій</label>
+                <select id="tDriver" onchange="window.autoCalcDriverPay()" class="${inputCls}">
+                  <option value="">— Не обрано —</option>
+                  ${state.drivers.map(d => `<option value="${d.id}" ${t?.driverId === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="${labelCls}">Замовник / Вантаж</label><input id="tClient" value="${esc(t?.client || "")}" placeholder="Назва фірми або вантажу" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Пробіг рейсу (км)</label><input id="tDist" type="number" min="0" value="${t ? num(t.distance) : ""}" oninput="window.recalcTripPreview()" placeholder="0" class="${inputCls}" /></div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div><label class="${labelCls}">Фрахт (грн) *</label><input id="tFreight" type="number" min="0" required value="${t ? num(t.freight) : ""}" oninput="window.autoCalcDriverPay(); window.recalcTripPreview()" placeholder="0" class="${inputCls} font-semibold" /></div>
+              <div><label class="${labelCls}">Пальне (грн)</label><input id="tFuelCost" type="number" min="0" value="${t ? num(t.fuelCost) : 0}" oninput="window.recalcTripPreview()" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Водію (грн)</label><input id="tDriverPay" type="number" min="0" value="${t ? num(t.driverPay) : 0}" oninput="window.recalcTripPreview()" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Інші витрати</label><input id="tOtherCost" type="number" min="0" value="${t ? num(t.otherCost) : 0}" oninput="window.recalcTripPreview()" placeholder="Дороги, добові" class="${inputCls}" /></div>
+            </div>
+
+            <!-- Live Profitability Preview -->
+            <div id="tripCalcBox" class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 grid grid-cols-3 gap-2 text-center">
+              <div><div class="text-[11px] text-slate-400">Чистий прибуток</div><div id="calcProfit" class="text-base font-extrabold text-emerald-600 dark:text-emerald-400">0 грн</div></div>
+              <div><div class="text-[11px] text-slate-400">Рентабельність</div><div id="calcMargin" class="text-base font-extrabold">0%</div></div>
+              <div><div class="text-[11px] text-slate-400">Прибуток / км</div><div id="calcPerKm" class="text-base font-extrabold text-indigo-500">0 грн</div></div>
+            </div>
+
+            ${!t ? `
+              <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input id="tAddMileage" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                Автоматично додати пробіг рейсу до одометра обраного авто
+              </label>
+            ` : ""}
+
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onclick="window.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium">Скасувати</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Зберегти рейс</button>
+            </div>
+          </form>
+        `;
+        window.recalcTripPreview();
+      } else if (type === "fuel") {
+        titleEl.textContent = "Додати заправку";
+        bodyEl.innerHTML = `
+          <form onsubmit="window.saveFuel(event)" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div><label class="${labelCls}">Дата *</label><input id="flDate" type="date" required value="${todayStr()}" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Автомобіль *</label>
+                <select id="flVehicle" required onchange="window.fillVehicleOdo('flVehicle','flOdo')" class="${inputCls}">
+                  <option value="">— Оберіть авто —</option>
+                  ${state.vehicles.map(v => `<option value="${v.id}" ${activeVehicleId === v.id ? "selected" : ""}>${esc(v.plate)} — ${esc(v.brand)}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="${labelCls}">Літри *</label><input id="flLiters" type="number" step="0.1" min="0.1" required oninput="window.calcFuelTotal()" placeholder="250" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Ціна за 1 літр (грн) *</label><input id="flPrice" type="number" step="0.01" min="0" required oninput="window.calcFuelTotal()" placeholder="54.50" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Загальна сума (грн)</label><input id="flTotal" type="number" step="0.01" min="0" required class="${inputCls} font-bold" /></div>
+              <div><label class="${labelCls}">Поточний одометр (км)</label><input id="flOdo" type="number" min="0" placeholder="Для розрахунку л/100км" class="${inputCls}" /></div>
+              <div class="sm:col-span-2"><label class="${labelCls}">АЗС / Коментар</label><input id="flStation" placeholder="ОККО / WOG / UPG" class="${inputCls}" /></div>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onclick="window.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium">Скасувати</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Зберегти</button>
+            </div>
+          </form>
+        `;
+        if (activeVehicleId) window.fillVehicleOdo('flVehicle', 'flOdo');
+      } else if (type === "maintenance") {
+        titleEl.textContent = "Додати запис ТО / Ремонту";
+        bodyEl.innerHTML = `
+          <form onsubmit="window.saveMaintenance(event)" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div><label class="${labelCls}">Дата *</label><input id="mDate" type="date" required value="${todayStr()}" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Автомобіль *</label>
+                <select id="mVehicle" required onchange="window.fillVehicleOdo('mVehicle','mMileage')" class="${inputCls}">
+                  <option value="">— Оберіть авто —</option>
+                  ${state.vehicles.map(v => `<option value="${v.id}" ${activeVehicleId === v.id ? "selected" : ""}>${esc(v.plate)} — ${esc(v.brand)}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="${labelCls}">Тип робіт</label>
+                <select id="mType" class="${inputCls}">
+                  ${["Планове ТО", "Ремонт", "Шини / Гума", "Електрика", "Кузов / Причіп", "Інше"].map(x => `<option>${x}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="${labelCls}">Пробіг (км)</label><input id="mMileage" type="number" min="0" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Вартість (грн) *</label><input id="mCost" type="number" min="0" required placeholder="0" class="${inputCls} font-bold" /></div>
+              <div><label class="${labelCls}">СТО / Короткий опис *</label><input id="mDesc" required placeholder="Заміна мастила, фільтрів" class="${inputCls}" /></div>
+            </div>
+            <p class="text-[11px] text-slate-400">Підказка: якщо обрати «Планове ТО», пробіг останнього ТО цього авто оновиться автоматично.</p>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onclick="window.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium">Скасувати</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Зберегти</button>
+            </div>
+          </form>
+        `;
+        if (activeVehicleId) window.fillVehicleOdo('mVehicle', 'mMileage');
+      } else if (type === "part") {
+        titleEl.textContent = "Додати запчастину на склад";
+        bodyEl.innerHTML = `
+          <form onsubmit="window.savePart(event)" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div><label class="${labelCls}">Назва *</label><input id="pName" required placeholder="Фільтр паливний MANN" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Артикул / Код</label><input id="pSku" placeholder="WK 950/21" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Кількість *</label><input id="pQty" type="number" step="0.1" min="0" required value="1" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Одиниця виміру</label>
+                <select id="pUnit" class="${inputCls}">
+                  <option>шт</option><option>л</option><option>компл</option><option>кг</option>
+                </select>
+              </div>
+              <div><label class="${labelCls}">Ціна за одиницю (грн) *</label><input id="pPrice" type="number" min="0" required value="0" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Мін. залишок (для сповіщення)</label><input id="pMin" type="number" min="0" value="2" class="${inputCls}" /></div>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onclick="window.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium">Скасувати</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Додати</button>
+            </div>
+          </form>
+        `;
+      } else if (type === "writeoff") {
+        const part = state.inventory.find(x => x.id === editId);
+        if (!part) { window.closeModal(); return; }
+        titleEl.textContent = `Списати зі складу: ${part.name}`;
+        bodyEl.innerHTML = `
+          <form onsubmit="window.saveWriteoff(event, '${part.id}')" class="space-y-4">
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
+              Доступно на складі: <strong>${fmtNum(part.qty)} ${esc(part.unit)}</strong> · Ціна: <strong>${fmtMoney(part.price)}</strong>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div><label class="${labelCls}">На яке авто списати *</label>
+                <select id="wVehicle" required class="${inputCls}">
+                  <option value="">— Оберіть авто —</option>
+                  ${state.vehicles.map(v => `<option value="${v.id}">${esc(v.plate)} — ${esc(v.brand)}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="${labelCls}">Кількість (${esc(part.unit)}) *</label><input id="wQty" type="number" step="0.1" min="0.1" max="${num(part.qty)}" value="1" required class="${inputCls}" /></div>
+            </div>
+            <p class="text-xs text-slate-400">Вартість списаних запчастин автоматично додасться у журнал «ТО і ремонти» для обраного авто.</p>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onclick="window.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium">Скасувати</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Списати на авто</button>
+            </div>
+          </form>
+        `;
+      } else if (type === "driver") {
+        const d = editId ? state.drivers.find(x => x.id === editId) : null;
+        titleEl.textContent = d ? `Редагувати водія` : "Додати водія";
+        bodyEl.innerHTML = `
+          <form onsubmit="window.saveDriver(event, '${editId || ""}')" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div><label class="${labelCls}">ПІБ водія *</label><input id="dName" required value="${esc(d?.name || "")}" placeholder="Петренко Олександр" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Телефон</label><input id="dPhone" value="${esc(d?.phone || "")}" placeholder="+380..." class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Закріплене авто</label>
+                <select id="dVehicle" class="${inputCls}">
+                  <option value="">— Без закріплення —</option>
+                  ${state.vehicles.map(v => `<option value="${v.id}" ${d?.vehicleId === v.id ? "selected" : ""}>${esc(v.plate)} — ${esc(v.brand)}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="${labelCls}">Посвідчення дійсне до</label><input id="dLic" type="date" value="${esc(d?.licenseDate || "")}" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Система оплати</label>
+                <select id="dPayType" class="${inputCls}">
+                  <option value="percent" ${(d?.payType || "percent") === "percent" ? "selected" : ""}>% від фрахту</option>
+                  <option value="fixed" ${d?.payType === "fixed" ? "selected" : ""}>Фіксована ставка за рейс (грн)</option>
+                </select>
+              </div>
+              <div><label class="${labelCls}">Розмір (% або грн)</label><input id="dRate" type="number" step="0.5" min="0" value="${d ? num(d.rate) : 15}" class="${inputCls}" /></div>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onclick="window.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium">Скасувати</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Зберегти</button>
+            </div>
+          </form>
+        `;
+      } else if (type === "salary") {
+        titleEl.textContent = "Зафіксувати виплату / аванс водію";
+        bodyEl.innerHTML = `
+          <form onsubmit="window.saveSalaryPayment(event)" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div><label class="${labelCls}">Дата *</label><input id="sDate" type="date" required value="${todayStr()}" class="${inputCls}" /></div>
+              <div><label class="${labelCls}">Водій *</label>
+                <select id="sDriver" required class="${inputCls}">
+                  <option value="">— Оберіть водія —</option>
+                  ${state.drivers.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div><label class="${labelCls}">Тип операції</label>
+                <select id="sKind" class="${inputCls}">
+                  <option>Виплата зарплати</option><option>Аванс</option><option>Добові</option><option>Премія</option>
+                </select>
+              </div>
+              <div><label class="${labelCls}">Сума (грн) *</label><input id="sAmount" type="number" min="1" required placeholder="5000" class="${inputCls} font-bold" /></div>
+              <div class="sm:col-span-2"><label class="${labelCls}">Коментар</label><input id="sNote" placeholder="На картку / готівкою" class="${inputCls}" /></div>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" onclick="window.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium">Скасувати</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Записати</button>
+            </div>
+          </form>
+        `;
+      }
+    };
+
+    // === FORM HANDLERS ===
+    window.fillVehicleOdo = (selId, odoId) => {
+      const v = state.vehicles.find(x => x.id === document.getElementById(selId).value);
+      if (v && document.getElementById(odoId)) document.getElementById(odoId).value = num(v.mileage);
+    };
+
+    window.calcFuelTotal = () => {
+      const l = num(document.getElementById("flLiters").value);
+      const p = num(document.getElementById("flPrice").value);
+      document.getElementById("flTotal").value = (l * p).toFixed(2);
+    };
+
+    window.autoCalcDriverPay = () => {
+      const did = document.getElementById("tDriver")?.value;
+      const d = state.drivers.find(x => x.id === did);
+      if (!d) return;
+      const freight = num(document.getElementById("tFreight")?.value);
+      const pay = d.payType === "percent" ? Math.round((freight * num(d.rate)) / 100) : num(d.rate);
+      document.getElementById("tDriverPay").value = pay;
+      window.recalcTripPreview();
+    };
+
+    window.recalcTripPreview = () => {
+      const freight = num(document.getElementById("tFreight")?.value);
+      const fuel = num(document.getElementById("tFuelCost")?.value);
+      const driver = num(document.getElementById("tDriverPay")?.value);
+      const other = num(document.getElementById("tOtherCost")?.value);
+      const dist = num(document.getElementById("tDist")?.value);
+      const profit = freight - fuel - driver - other;
+      const margin = freight > 0 ? (profit / freight) * 100 : 0;
+      const perKm = dist > 0 ? profit / dist : 0;
+
+      const pEl = document.getElementById("calcProfit");
+      if (!pEl) return;
+      pEl.textContent = fmtMoney(profit);
+      pEl.className = `text-base font-extrabold ${profit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}`;
+      document.getElementById("calcMargin").textContent = fmtNum(margin, 1) + "%";
+      document.getElementById("calcPerKm").textContent = fmtNum(perKm, 1) + " грн";
+    };
+
+    window.saveVehicle = async (e, editId) => {
+      e.preventDefault();
+      const obj = {
+        id: editId || uid(),
+        plate: document.getElementById("fPlate").value.trim().toUpperCase(),
+        brand: document.getElementById("fBrand").value.trim(),
+        type: document.getElementById("fType").value,
+        year: document.getElementById("fYear").value.trim(),
+        mileage: num(document.getElementById("fMileage").value),
+        lastServiceMileage: num(document.getElementById("fLastService").value),
+        serviceInterval: num(document.getElementById("fInterval").value) || 15000,
+        fuelNorm: num(document.getElementById("fFuelNorm").value),
+        insuranceDate: document.getElementById("fIns").value,
+        otkDate: document.getElementById("fOtk").value,
+        status: editId ? (state.vehicles.find(x => x.id === editId)?.status || "Вільний") : "Вільний"
+      };
+      if (editId) state.vehicles = state.vehicles.map(x => x.id === editId ? obj : x);
+      else state.vehicles.push(obj);
+      window.closeModal();
+      await saveState();
+      renderAll();
+      showToast("Автомобіль збережено", "success");
+    };
+
+    window.saveTrip = async (e, editId) => {
+      e.preventDefault();
+      const dist = num(document.getElementById("tDist").value);
+      const vid = document.getElementById("tVehicle").value;
+      const obj = {
+        id: editId || uid(),
+        date: document.getElementById("tDate").value,
+        status: document.getElementById("tStatus").value,
+        routeFrom: document.getElementById("tFrom").value.trim(),
+        routeTo: document.getElementById("tTo").value.trim(),
+        vehicleId: vid,
+        driverId: document.getElementById("tDriver").value,
+        client: document.getElementById("tClient").value.trim(),
+        distance: dist,
+        freight: num(document.getElementById("tFreight").value),
+        fuelCost: num(document.getElementById("tFuelCost").value),
+        driverPay: num(document.getElementById("tDriverPay").value),
+        otherCost: num(document.getElementById("tOtherCost").value),
+        fuelLogged: false
+      };
+      if (editId) {
+        state.trips = state.trips.map(x => x.id === editId ? obj : x);
+      } else {
+        state.trips.push(obj);
+        const addMile = document.getElementById("tAddMileage")?.checked;
+        if (addMile && vid && dist > 0) {
+          const v = state.vehicles.find(x => x.id === vid);
+          if (v) v.mileage = num(v.mileage) + dist;
+        }
+      }
+      window.closeModal();
+      await saveState();
+      renderAll();
+      showToast("Рейс збережено", "success");
+    };
+
+    window.saveFuel = async (e) => {
+      e.preventDefault();
+      const vid = document.getElementById("flVehicle").value;
+      const odo = num(document.getElementById("flOdo").value);
+      state.fuel.push({
+        id: uid(),
+        date: document.getElementById("flDate").value,
+        vehicleId: vid,
+        liters: num(document.getElementById("flLiters").value),
+        pricePerLiter: num(document.getElementById("flPrice").value),
+        total: num(document.getElementById("flTotal").value),
+        odometer: odo,
+        station: document.getElementById("flStation").value.trim()
+      });
+      if (vid && odo > 0) {
+        const v = state.vehicles.find(x => x.id === vid);
+        if (v && odo > num(v.mileage)) v.mileage = odo;
+      }
+      window.closeModal();
+      await saveState();
+      renderAll();
+      showToast("Заправку додано", "success");
+    };
+
+    window.saveMaintenance = async (e) => {
+      e.preventDefault();
+      const vid = document.getElementById("mVehicle").value;
+      const mType = document.getElementById("mType").value;
+      const mMileage = num(document.getElementById("mMileage").value);
+      state.maintenance.push({
+        id: uid(),
+        date: document.getElementById("mDate").value,
+        vehicleId: vid,
+        type: mType,
+        mileage: mMileage,
+        cost: num(document.getElementById("mCost").value),
+        description: document.getElementById("mDesc").value.trim()
+      });
+      if (vid && mType === "Планове ТО") {
+        const v = state.vehicles.find(x => x.id === vid);
+        if (v) {
+          v.lastServiceMileage = mMileage || num(v.mileage);
+          if (mMileage > num(v.mileage)) v.mileage = mMileage;
+        }
+      }
+      window.closeModal();
+      await saveState();
+      renderAll();
+      showToast("Запис ТО/ремонту збережено", "success");
+    };
+
+    window.savePart = async (e) => {
+      e.preventDefault();
+      state.inventory.push({
+        id: uid(),
+        name: document.getElementById("pName").value.trim(),
+        sku: document.getElementById("pSku").value.trim(),
+        qty: num(document.getElementById("pQty").value),
+        unit: document.getElementById("pUnit").value,
+        price: num(document.getElementById("pPrice").value),
+        minQty: num(document.getElementById("pMin").value)
+      });
+      window.closeModal();
+      await saveState();
+      renderAll();
+      showToast("Запчастину додано на склад", "success");
+    };
+
+    window.saveWriteoff = async (e, partId) => {
+      e.preventDefault();
+      const part = state.inventory.find(x => x.id === partId);
+      const vid = document.getElementById("wVehicle").value;
+      const qty = num(document.getElementById("wQty").value);
+      if (!part || !vid || qty <= 0 || qty > num(part.qty)) {
+        showToast("Некоректна кількість для списання", "error");
+        return;
+      }
+      part.qty = Math.round((num(part.qty) - qty) * 100) / 100;
+      const v = state.vehicles.find(x => x.id === vid);
+      state.maintenance.push({
+        id: uid(),
+        date: todayStr(),
+        vehicleId: vid,
+        type: "Ремонт",
+        mileage: v ? num(v.mileage) : 0,
+        cost: qty * num(part.price),
+        description: `Списано зі складу: ${part.name} (${qty} ${part.unit || "шт"})`
+      });
+      window.closeModal();
+      await saveState();
+      renderAll();
+      showToast("Списано на авто і записано в ТО/Ремонти", "success");
+    };
+
+    window.saveDriver = async (e, editId) => {
+      e.preventDefault();
+      const obj = {
+        id: editId || uid(),
+        name: document.getElementById("dName").value.trim(),
+        phone: document.getElementById("dPhone").value.trim(),
+        vehicleId: document.getElementById("dVehicle").value,
+        licenseDate: document.getElementById("dLic").value,
+        payType: document.getElementById("dPayType").value,
+        rate: num(document.getElementById("dRate").value)
+      };
+      if (editId) state.drivers = state.drivers.map(x => x.id === editId ? obj : x);
+      else state.drivers.push(obj);
+      window.closeModal();
+      await saveState();
+      renderAll();
+      showToast("Дані водія збережено", "success");
+    };
+
+    window.saveSalaryPayment = async (e) => {
+      e.preventDefault();
+      state.salaryPayments.push({
+        id: uid(),
+        date: document.getElementById("sDate").value,
+        driverId: document.getElementById("sDriver").value,
+        kind: document.getElementById("sKind").value,
+        amount: num(document.getElementById("sAmount").value),
+        note: document.getElementById("sNote").value.trim()
+      });
+      window.closeModal();
+      await saveState();
+      renderAll();
+      showToast("Виплату зафіксовано", "success");
+    };
+
+    // === WAYBILL (ПОДОРОЖНІЙ ЛИСТ) ===
+    window.openWaybill = (tripId) => {
+      const t = state.trips.find(x => x.id === tripId);
+      if (!t) return;
+      const v = state.vehicles.find(x => x.id === t.vehicleId);
+      const d = state.drivers.find(x => x.id === t.driverId);
+      const root = document.getElementById("modalRoot");
+      document.getElementById("modalTitle").textContent = "Подорожній лист вантажного автомобіля";
+      document.getElementById("modalBody").innerHTML = `
+        <div id="waybillPrintArea" class="bg-white text-slate-900 p-6 rounded-xl border border-slate-300 space-y-5 text-sm">
+          <div class="flex justify-between items-start border-b-2 border-slate-900 pb-4">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-500">Перевізник</div>
+              <div class="text-lg font-extrabold">${esc(state.settings.companyName || "CargoFlow Автопарк")}</div>
+            </div>
+            <div class="text-right">
+              <div class="text-lg font-extrabold">ПОДОРОЖНІЙ ЛИСТ № ${esc(t.id.slice(-5).toUpperCase())}</div>
+              <div class="text-xs text-slate-600">Дата видачі: <strong>${esc(t.date)}</strong></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+            <div class="border border-slate-300 rounded-lg p-3">
+              <div class="text-[11px] uppercase text-slate-500 font-bold mb-1">Транспортний засіб</div>
+              <div>Марка: <strong>${esc(v?.brand || "—")}</strong></div>
+              <div>Держномер: <strong class="font-mono">${esc(v?.plate || "—")}</strong></div>
+              <div>Поточний одометр: <strong>${v ? fmtNum(v.mileage) + " км" : "—"}</strong></div>
+            </div>
+            <div class="border border-slate-300 rounded-lg p-3">
+              <div class="text-[11px] uppercase text-slate-500 font-bold mb-1">Водій</div>
+              <div>ПІБ: <strong>${esc(d?.name || "—")}</strong></div>
+              <div>Телефон: <strong>${esc(d?.phone || "—")}</strong></div>
+              <div>Посвідчення до: <strong>${esc(d?.licenseDate || "—")}</strong></div>
+            </div>
+          </div>
+
+          <table class="w-full border-collapse border border-slate-300 text-xs">
+            <thead>
+              <tr class="bg-slate-100">
+                <th class="border border-slate-300 p-2 text-left">Замовник / Вантаж</th>
+                <th class="border border-slate-300 p-2 text-left">Пункт відправлення</th>
+                <th class="border border-slate-300 p-2 text-left">Пункт призначення</th>
+                <th class="border border-slate-300 p-2 text-right">Пробіг (км)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="border border-slate-300 p-2.5">${esc(t.client || "—")}</td>
+                <td class="border border-slate-300 p-2.5 font-semibold">${esc(t.routeFrom)}</td>
+                <td class="border border-slate-300 p-2.5 font-semibold">${esc(t.routeTo)}</td>
+                <td class="border border-slate-300 p-2.5 text-right font-bold">${fmtNum(t.distance)}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="grid grid-cols-3 gap-3 text-xs border border-slate-300 rounded-lg p-3 bg-slate-50">
+            <div>Фрахт: <strong>${fmtMoney(t.freight)}</strong></div>
+            <div>Пальне: <strong>${fmtMoney(t.fuelCost)}</strong></div>
+            <div>Інші витрати: <strong>${fmtMoney(t.otherCost)}</strong></div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-8 pt-6 text-xs">
+            <div>
+              <div class="border-b border-slate-400 h-7"></div>
+              <div class="text-slate-500 mt-1">Підпис диспетчера / відповідальної особи</div>
+            </div>
+            <div>
+              <div class="border-b border-slate-400 h-7"></div>
+              <div class="text-slate-500 mt-1">Підпис водія (авто технічно справне)</div>
+            </div>
+          </div>
+        </div>
+        <div class="no-print flex justify-end gap-2 mt-4">
+          <button onclick="window.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium">Закрити</button>
+          <button onclick="window.printWaybill()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">🖨 Друкувати / PDF</button>
+        </div>
+      `;
+      root.classList.remove("hidden");
+      root.classList.add("flex");
+    };
+
+    // === PWA SERVICE WORKER ===
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
